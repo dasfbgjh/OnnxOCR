@@ -1,4 +1,5 @@
 #include "layout_analyzer.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,8 @@ LayoutAnalyzer::LayoutAnalyzer(const Config& cfg)
       iou_thresh_(cfg.iou_thresh),
       img_h_(800),
       img_w_(608) {
+
+    OCR_LOG_INFO( "layout", "LayoutAnalyzer: conf_thresh=%.2f iou_thresh=%.2f", cfg.conf_thresh, cfg.iou_thresh );
 
     session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
 
@@ -144,6 +147,8 @@ void LayoutAnalyzer::clip_boxes(std::vector<std::vector<float>>& boxes,
 std::vector<LayoutResult> LayoutAnalyzer::analyze(const cv::Mat& img) {
     std::vector<LayoutResult> results;
     if (img.empty()) return results;
+
+    OCR_LOG_TRACE( "layout", "LayoutAnalyzer::analyze: input %dx%d", img.cols, img.rows );
 
     int ori_h = img.rows;
     int ori_w = img.cols;

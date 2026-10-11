@@ -1,4 +1,5 @@
 #include "yolov8_layout_analyzer.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +11,8 @@ namespace ocr {
 YOLOv8LayoutAnalyzer::YOLOv8LayoutAnalyzer(const Config& cfg)
     : conf_thresh_(cfg.conf_thresh),
       iou_thresh_(cfg.iou_thresh) {
+
+    OCR_LOG_INFO( "layout", "YOLOv8LayoutAnalyzer: conf_thresh=%.2f iou_thresh=%.2f", cfg.conf_thresh, cfg.iou_thresh );
 
     session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
 
@@ -105,6 +108,8 @@ std::vector<int> YOLOv8LayoutAnalyzer::nms(
 std::vector<YOLOv8LayoutResult> YOLOv8LayoutAnalyzer::analyze(const cv::Mat& img) {
     std::vector<YOLOv8LayoutResult> results;
     if (img.empty()) return results;
+
+    OCR_LOG_TRACE( "layout", "YOLOv8LayoutAnalyzer::analyze: input %dx%d", img.cols, img.rows );
 
     int ori_h = img.rows;
     int ori_w = img.cols;

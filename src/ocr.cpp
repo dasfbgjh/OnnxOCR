@@ -5,6 +5,7 @@
 #include "table_recognizer.h"
 #include "doclayout_yolo_analyzer.h"
 #include "utils.h"
+#include "logger.h"
 
 #include <cstring>
 #include <cstdlib>
@@ -41,10 +42,36 @@ static void set_error( const std::string &msg ) {
     ocr::set_last_error( msg );
 }
 
-OCR_API const char *last_error( void ) {
+OCR_API const char *last_error() {
     if ( g_error.empty() )
         return nullptr;
     return g_error.c_str();
+}
+
+OCR_API const char *version() {
+    return OCR_VERSION;
+}
+
+/* ---- Log API ---- */
+
+static ocr::LogLevel to_log_level( int level ) {
+    if ( level <= 0 )
+        return ocr::LogLevel::TRACE;
+    if ( level >= 5 )
+        return ocr::LogLevel::OFF;
+    return static_cast<ocr::LogLevel>( level );
+}
+
+OCR_API void ocr_set_log_level( int level ) {
+    ocr::set_log_level( to_log_level( level ) );
+}
+
+OCR_API int ocr_get_log_level( void ) {
+    return static_cast<int>( ocr::get_log_level() );
+}
+
+OCR_API void ocr_set_log_callback( OcrLogCallback callback ) {
+    ocr::set_log_callback( reinterpret_cast<ocr::LogCallback>( callback ) );
 }
 
 /* ---- Config conversion ---- */
@@ -79,17 +106,18 @@ static ocr::TextSystemConfig make_config( const OcrConfig *cfg ) {
     ts_cfg.drop_score = cfg->drop_score > 0 ? cfg->drop_score : 0.5f;
 
     // Classification / Orientation
+    ts_cfg.use_angle_cls = false;
+    ts_cfg.use_rapid_orientation = false;
     if ( cfg->cls_model_path && cfg->cls_model_path[0] != '\0' ) {
-        ts_cfg.use_angle_cls = true;
-        bool use_orientation = ( cfg->cls_model_type == CLS_MODEL_ORIENTATION );
-        ts_cfg.use_rapid_orientation = use_orientation;
-        if ( use_orientation ) {
+        if ( cfg->cls_model_type == CLS_MODEL_ORIENTATION ) {
+            ts_cfg.use_rapid_orientation = true;
             ts_cfg.orientation_cfg.model_path = cfg->cls_model_path;
             ts_cfg.orientation_cfg.use_gpu = cfg->use_gpu != 0;
             ts_cfg.orientation_cfg.gpu_id = cfg->gpu_id;
             ts_cfg.orientation_cfg.batch_num = cfg->cls_batch_num > 0 ? cfg->cls_batch_num : 6;
             ts_cfg.orientation_cfg.cls_thresh = cfg->cls_thresh > 0 ? cfg->cls_thresh : 0.9f;
-        } else {
+        } else if ( cfg->cls_model_type == CLS_MODEL_ANGLE ) {
+            ts_cfg.use_angle_cls = true;
             ts_cfg.cls_cfg.model_path = cfg->cls_model_path;
             ts_cfg.cls_cfg.use_gpu = cfg->use_gpu != 0;
             ts_cfg.cls_cfg.gpu_id = cfg->gpu_id;
@@ -99,9 +127,6 @@ static ocr::TextSystemConfig make_config( const OcrConfig *cfg ) {
             ts_cfg.cls_cfg.cls_image_w = cfg->cls_image_w > 0 ? cfg->cls_image_w : 192;
             ts_cfg.cls_cfg.cls_thresh = cfg->cls_thresh;
         }
-    } else {
-        ts_cfg.use_angle_cls = false;
-        ts_cfg.use_rapid_orientation = false;
     }
 
     return ts_cfg;
@@ -120,21 +145,30 @@ OCR_API OcrHandle *ocr_create( const OcrConfig *config ) {
         return nullptr;
     }
 
+    OCR_LOG_INFO( "ocr", "ocr_create: det=%s rec=%s dict=%s cls=%s gpu=%d",
+                  config->det_model_path, config->rec_model_path, config->rec_char_dict_path,
+                  config->cls_model_path ? config->cls_model_path : "(null)",
+                  config->use_gpu ? config->gpu_id : -1 );
+
     try {
         auto cfg = make_config( config );
         auto handle = std::make_unique<OcrHandle>();
         handle->system = std::make_unique<ocr::TextSystem>( cfg );
+        OCR_LOG_INFO( "ocr", "ocr_create: engine created successfully" );
         return handle.release();
     } catch ( const std::exception &e ) {
         set_error( e.what() );
+        OCR_LOG_ERROR( "ocr", "ocr_create failed: %s", e.what() );
         return nullptr;
     } catch ( ... ) {
         set_error( "unknown error during OCR engine creation" );
+        OCR_LOG_ERROR( "ocr", "ocr_create failed: unknown error" );
         return nullptr;
     }
 }
 
 OCR_API void ocr_destroy( OcrHandle *handle ) {
+    OCR_LOG_INFO( "ocr", "ocr_destroy" );
     delete handle;
 }
 
@@ -160,7 +194,9 @@ static int run_ocr_impl( OcrHandle *handle, const cv::Mat &img, OcrResultList *o
     }
 
     try {
-        auto results = handle->system->run( img, true );
+        OCR_LOG_INFO( "ocr", "ocr_run: image %dx%d", img.cols, img.rows );
+        auto results = handle->system->run( img );
+        OCR_LOG_INFO( "ocr", "ocr_run: detected %d text regions", static_cast<int>( results.size() ) );
 
         // Allocate result array
         out_results->count = static_cast<int>( results.size() );
@@ -272,6 +308,10 @@ OCR_API PlateHandle *plate_create( const PlateConfig *config ) {
         return nullptr;
     }
 
+    OCR_LOG_INFO( "plate", "plate_create: det=%s rec=%s gpu=%d",
+                  config->detect_model_path, config->rec_model_path,
+                  config->use_gpu ? config->gpu_id : -1 );
+
     try {
         ocr::LicensePlateRecognizer::Config cfg;
         cfg.detect_model_path = config->detect_model_path;
@@ -283,17 +323,21 @@ OCR_API PlateHandle *plate_create( const PlateConfig *config ) {
 
         auto handle = std::make_unique<PlateHandle>();
         handle->recognizer = std::make_unique<ocr::LicensePlateRecognizer>( cfg );
+        OCR_LOG_INFO( "plate", "plate_create: recognizer created successfully" );
         return handle.release();
     } catch ( const std::exception &e ) {
         set_error( e.what() );
+        OCR_LOG_ERROR( "plate", "plate_create failed: %s", e.what() );
         return nullptr;
     } catch ( ... ) {
         set_error( "unknown error during plate recognizer creation" );
+        OCR_LOG_ERROR( "plate", "plate_create failed: unknown error" );
         return nullptr;
     }
 }
 
 OCR_API void plate_destroy( PlateHandle *handle ) {
+    OCR_LOG_INFO( "plate", "plate_destroy" );
     delete handle;
 }
 
@@ -309,7 +353,9 @@ static int run_plate_impl( PlateHandle *handle, const cv::Mat &img,
     }
 
     try {
+        OCR_LOG_INFO( "plate", "plate_run: image %dx%d", img.cols, img.rows );
         auto results = handle->recognizer->recognize( img );
+        OCR_LOG_INFO( "plate", "plate_run: detected %d plates", static_cast<int>( results.size() ) );
 
         out_results->count = static_cast<int>( results.size() );
         out_results->items = nullptr;
@@ -417,6 +463,10 @@ OCR_API TableHandle *table_create( const TableConfig *config ) {
         return nullptr;
     }
 
+    OCR_LOG_INFO( "table", "table_create: model=%s type=%d gpu=%d",
+                  config->model_path, config->model_type,
+                  config->use_gpu ? config->gpu_id : -1 );
+
     try {
         ocr::TableRecognizer::Config cfg;
         cfg.model_path = config->model_path;
@@ -430,17 +480,21 @@ OCR_API TableHandle *table_create( const TableConfig *config ) {
 
         auto handle = std::make_unique<TableHandle>();
         handle->recognizer = std::make_unique<ocr::TableRecognizer>( cfg );
+        OCR_LOG_INFO( "table", "table_create: recognizer created successfully" );
         return handle.release();
     } catch ( const std::exception &e ) {
         set_error( e.what() );
+        OCR_LOG_ERROR( "table", "table_create failed: %s", e.what() );
         return nullptr;
     } catch ( ... ) {
         set_error( "unknown error during table recognizer creation" );
+        OCR_LOG_ERROR( "table", "table_create failed: unknown error" );
         return nullptr;
     }
 }
 
 OCR_API void table_destroy( TableHandle *handle ) {
+    OCR_LOG_INFO( "table", "table_destroy" );
     delete handle;
 }
 
@@ -456,7 +510,10 @@ static int run_table_impl( TableHandle *handle, const cv::Mat &img,
     }
 
     try {
+        OCR_LOG_INFO( "table", "table_run: image %dx%d", img.cols, img.rows );
         auto result = handle->recognizer->recognize( img );
+        OCR_LOG_INFO( "table", "table_run: %d cells, score=%.3f",
+                      static_cast<int>( result.cell_bboxes.size() ), result.score );
 
         out_result->score = result.score;
         out_result->cell_count = static_cast<int>( result.cell_bboxes.size() );
@@ -600,6 +657,10 @@ OCR_API DocLayoutYOLOHandle *doclayout_yolo_create( const DocLayoutYOLOConfig *c
         return nullptr;
     }
 
+    OCR_LOG_INFO( "layout", "doclayout_yolo_create: model=%s type=%d gpu=%d",
+                  config->model_path, config->model_type,
+                  config->use_gpu ? config->gpu_id : -1 );
+
     try {
         ocr::DocLayoutYOLOAnalyzer::Config cfg;
         cfg.model_path = config->model_path;
@@ -615,17 +676,21 @@ OCR_API DocLayoutYOLOHandle *doclayout_yolo_create( const DocLayoutYOLOConfig *c
 
         auto handle = std::make_unique<DocLayoutYOLOHandle>();
         handle->analyzer = std::make_unique<ocr::DocLayoutYOLOAnalyzer>( cfg );
+        OCR_LOG_INFO( "layout", "doclayout_yolo_create: analyzer created successfully" );
         return handle.release();
     } catch ( const std::exception &e ) {
         set_error( e.what() );
+        OCR_LOG_ERROR( "layout", "doclayout_yolo_create failed: %s", e.what() );
         return nullptr;
     } catch ( ... ) {
         set_error( "unknown error during doclayout yolo analyzer creation" );
+        OCR_LOG_ERROR( "layout", "doclayout_yolo_create failed: unknown error" );
         return nullptr;
     }
 }
 
 OCR_API void doclayout_yolo_destroy( DocLayoutYOLOHandle *handle ) {
+    OCR_LOG_INFO( "layout", "doclayout_yolo_destroy" );
     delete handle;
 }
 
@@ -641,7 +706,9 @@ static int run_doclayout_yolo_impl( DocLayoutYOLOHandle *handle, const cv::Mat &
     }
 
     try {
+        OCR_LOG_INFO( "layout", "doclayout_yolo_run: image %dx%d", img.cols, img.rows );
         auto results = handle->analyzer->analyze( img );
+        OCR_LOG_INFO( "layout", "doclayout_yolo_run: detected %d layout items", static_cast<int>( results.size() ) );
 
         out_results->count = static_cast<int>( results.size() );
         out_results->items = nullptr;

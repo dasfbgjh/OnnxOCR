@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 project(OnnxOCR
-    VERSION 1.0.0
+    VERSION 1.0.1
     LANGUAGES CXX
 )
 
@@ -28,6 +28,7 @@ add_library(OnnxOCR SHARED
     src/common/utils.cpp
     src/common/pre_process.cpp
     src/common/ctc_decode.cpp
+    src/common/logger.cpp
     src/text/db_post_process.cpp
     src/text/text_detector.cpp
     src/text/text_recognizer.cpp
@@ -57,7 +58,10 @@ target_include_directories(OnnxOCR
     ${CMAKE_CURRENT_SOURCE_DIR}/lib
 )
 
-target_compile_definitions(OnnxOCR PRIVATE OCR_EXPORTS)
+target_compile_definitions(OnnxOCR PRIVATE
+    -DOCR_EXPORTS
+    -DOCR_VERSION="${PROJECT_VERSION}"
+)
 
 target_link_libraries(OnnxOCR
     PRIVATE
@@ -110,10 +114,30 @@ install(TARGETS OnnxOCR
 install(FILES lib/ocr.h lib/ocr_dynamic_loader.h lib/markdown_generator.h DESTINATION include)
 install(FILES lib/ocr_dynamic_loader.cpp lib/markdown_generator.cpp DESTINATION src)
 
+add_executable(test1 test/test1.cpp)
+target_link_libraries(test1 PRIVATE OnnxOCR)
+set_target_properties(test1 PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
+    POSITION_INDEPENDENT_CODE ON
+)
 
-add_executable(test test/test.cpp)
-target_link_libraries(test PRIVATE OnnxOCR)
-set_target_properties(test PROPERTIES
+add_executable(test2
+    test/test2.cpp
+    lib/ocr_dynamic_loader.cpp
+    lib/markdown_generator.cpp
+)
+
+target_include_directories(test2 PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib
+)
+
+target_compile_definitions(test2 PRIVATE
+    -DLIB_PATH="${CMAKE_BINARY_DIR}/bin"
+)
+
+set_target_properties(test2 PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib

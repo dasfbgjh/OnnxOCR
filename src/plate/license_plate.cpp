@@ -1,4 +1,5 @@
 #include "license_plate.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,8 @@ static const float PLATE_STD = 0.193f;
 
 LicensePlateRecognizer::LicensePlateRecognizer(const Config& cfg)
     : min_score_(cfg.min_score), iou_thresh_(cfg.iou_thresh) {
+
+    OCR_LOG_INFO( "plate", "LicensePlateRecognizer: min_score=%.2f iou_thresh=%.2f", cfg.min_score, cfg.iou_thresh );
 
     det_session_ = std::make_unique<OnnxSession>(cfg.detect_model_path, cfg.use_gpu, cfg.gpu_id);
     rec_session_ = std::make_unique<OnnxSession>(cfg.rec_model_path, cfg.use_gpu, cfg.gpu_id);
@@ -329,8 +332,12 @@ std::vector<PlateResult> LicensePlateRecognizer::recognize(const cv::Mat& img) {
     std::vector<PlateResult> results;
     if (img.empty()) return results;
 
+    OCR_LOG_TRACE( "plate", "recognize: input image %dx%d", img.cols, img.rows );
+
     /* Step 1: Letterbox to 640x640 */
     auto lb = letterbox(img, 640, 640);
+
+    OCR_LOG_TRACE( "plate", "recognize: letterbox ratio=%.3f pad=(%d,%d)", lb.ratio, lb.pad_left, lb.pad_top );
 
     /* Step 2: Preprocess - BGR->RGB, HWC->CHW, normalize */
     cv::Mat rgb;
@@ -347,6 +354,7 @@ std::vector<PlateResult> LicensePlateRecognizer::recognize(const cv::Mat& img) {
 
     /* Step 3: Run detection inference */
     std::vector<int64_t> input_shape = {1, 3, 640, 640};
+    OCR_LOG_TRACE( "plate", "recognize: detection inference [1,3,640,640]" );
     auto outputs = det_session_->run(input_shape, input_data);
 
     /* Step 4: Get output - shape [1, num_dets, num_attrs] or [1, num_attrs, num_dets]
@@ -389,6 +397,8 @@ std::vector<PlateResult> LicensePlateRecognizer::recognize(const cv::Mat& img) {
                                       lb.ratio, lb.pad_left, lb.pad_top);
     auto keep_indices = nms(dets, iou_thresh_);
 
+    OCR_LOG_DEBUG( "plate", "recognize: %d detections, %d after NMS", static_cast<int>( dets.size() ), static_cast<int>( keep_indices.size() ) );
+
     int img_h = img.rows;
     int img_w = img.cols;
 
@@ -419,8 +429,11 @@ std::vector<PlateResult> LicensePlateRecognizer::recognize(const cv::Mat& img) {
         }
 
         r.plate = recognize_text(roi);
+        OCR_LOG_TRACE( "plate", "recognize: plate='%s' score=%.3f type=%s", r.plate.c_str(), r.score, r.type.c_str() );
         results.push_back(std::move(r));
     }
+
+    OCR_LOG_DEBUG( "plate", "recognize: %d plates recognized", static_cast<int>( results.size() ) );
 
     return results;
 }

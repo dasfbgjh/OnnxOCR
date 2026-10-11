@@ -1,6 +1,8 @@
 #include "onnx_session.h"
+#include "logger.h"
 
 #include <stdexcept>
+#include <chrono>
 
 namespace ocr {
 
@@ -15,6 +17,8 @@ Ort::Env& OnnxSession::env() {
 
 OnnxSession::OnnxSession(const std::string& model_path, bool use_gpu, int gpu_id)
     : session_(nullptr) {
+
+    OCR_LOG_INFO("session", "loading model: %s (gpu=%d)", model_path.c_str(), use_gpu ? gpu_id : -1);
 
     Ort::SessionOptions opts;
     opts.SetIntraOpNumThreads(4);
@@ -58,6 +62,9 @@ OnnxSession::OnnxSession(const std::string& model_path, bool use_gpu, int gpu_id
     for (const auto& name : output_names_) {
         output_name_ptrs_.push_back(name.c_str());
     }
+
+    OCR_LOG_INFO("session", "model loaded: %s, inputs=%d, outputs=%d",
+                 model_path.c_str(), static_cast<int>(num_inputs), static_cast<int>(num_outputs));
 }
 
 OnnxSession::~OnnxSession() = default;
@@ -65,6 +72,8 @@ OnnxSession::~OnnxSession() = default;
 std::vector<Ort::Value> OnnxSession::run(
     const std::vector<int64_t>& input_shape,
     const std::vector<float>& input_data) {
+
+    auto t0 = std::chrono::steady_clock::now();
 
     Ort::MemoryInfo mem_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     auto input_tensor = Ort::Value::CreateTensor<float>(
@@ -74,18 +83,26 @@ std::vector<Ort::Value> OnnxSession::run(
         input_shape.data(),
         input_shape.size());
 
-    return session_->Run(
+    auto result = session_->Run(
         Ort::RunOptions{nullptr},
         input_name_ptrs_.data(),
         &input_tensor,
         1,
         output_name_ptrs_.data(),
         output_name_ptrs_.size());
+
+    auto dt = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - t0).count();
+    OCR_LOG_TRACE("session", "run: inference took %lld ms", static_cast<long long>(dt));
+
+    return result;
 }
 
 std::vector<Ort::Value> OnnxSession::run_multi(
     const std::vector<std::vector<int64_t>>& input_shapes,
     const std::vector<std::vector<float>>& input_data_list) {
+
+    auto t0 = std::chrono::steady_clock::now();
 
     Ort::MemoryInfo mem_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
@@ -101,13 +118,19 @@ std::vector<Ort::Value> OnnxSession::run_multi(
         input_tensors.push_back(std::move(tensor));
     }
 
-    return session_->Run(
+    auto result = session_->Run(
         Ort::RunOptions{nullptr},
         input_name_ptrs_.data(),
         input_tensors.data(),
         input_tensors.size(),
         output_name_ptrs_.data(),
         output_name_ptrs_.size());
+
+    auto dt = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - t0).count();
+    OCR_LOG_TRACE("session", "run_multi: inference took %lld ms", static_cast<long long>(dt));
+
+    return result;
 }
 
 std::vector<int64_t> OnnxSession::get_input_shape(size_t index) const {

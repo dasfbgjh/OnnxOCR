@@ -1,4 +1,5 @@
 #include "table_cls.h"
+#include "logger.h"
 
 #include <cmath>
 #include <numeric>
@@ -10,6 +11,8 @@ constexpr float TableClassifier::STD[3];
 
 TableClassifier::TableClassifier( const Config &cfg )
     : cls_type_( cfg.cls_type ) {
+
+    OCR_LOG_INFO( "table", "TableClassifier: cls_type=%d", static_cast<int>( cfg.cls_type ) );
 
     session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.use_gpu, cfg.gpu_id );
 

@@ -1,6 +1,7 @@
 #include "doclayout_yolo_analyzer.h"
 #include "doc_layout_analyzer.h"
 #include "layout_analyzer.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,9 @@ DocLayoutYOLOAnalyzer::DocLayoutYOLOAnalyzer(const Config& cfg)
       is_pp_doclayout_(cfg.model_type == DocLayoutYOLOModelType::PP_DOCLAYOUT_V2),
       is_pp_layout_(cfg.model_type == DocLayoutYOLOModelType::PP_LAYOUT_CDLA ||
                     cfg.model_type == DocLayoutYOLOModelType::PP_LAYOUT_PUBLAYNET) {
+
+    OCR_LOG_INFO( "layout", "DocLayoutYOLOAnalyzer: model_type=%d conf_thresh=%.2f iou_thresh=%.2f",
+                  static_cast<int>( cfg.model_type ), cfg.conf_thresh, cfg.iou_thresh );
 
     if (is_pp_layout_) {
         img_size_ = 800;
@@ -217,8 +221,11 @@ std::vector<DocLayoutYOLOResult> DocLayoutYOLOAnalyzer::analyze(const cv::Mat& i
     std::vector<DocLayoutYOLOResult> results;
     if (img.empty()) return results;
 
+    OCR_LOG_TRACE( "layout", "analyze: input image %dx%d", img.cols, img.rows );
+
     if (is_pp_layout_) {
         auto la_results = layout_analyzer_->analyze(img);
+        OCR_LOG_DEBUG( "layout", "analyze: pp_layout found %d items", static_cast<int>( la_results.size() ) );
         results.reserve(la_results.size());
         for (int i = 0; i < static_cast<int>(la_results.size()); ++i) {
             const auto& r = la_results[i];
@@ -238,6 +245,7 @@ std::vector<DocLayoutYOLOResult> DocLayoutYOLOAnalyzer::analyze(const cv::Mat& i
 
     if (is_pp_doclayout_) {
         auto dl_results = doc_layout_analyzer_->analyze(img);
+        OCR_LOG_DEBUG( "layout", "analyze: pp_doclayout found %d items", static_cast<int>( dl_results.size() ) );
         results.reserve(dl_results.size());
         for (const auto& r : dl_results) {
             DocLayoutYOLOResult yr;
@@ -280,6 +288,7 @@ std::vector<DocLayoutYOLOResult> DocLayoutYOLOAnalyzer::analyze(const cv::Mat& i
     }
 
     std::vector<int64_t> input_shape = {1, 3, img_size_, img_size_};
+    OCR_LOG_TRACE( "layout", "analyze: YOLO inference [1,3,%d,%d] letterbox=%d", img_size_, img_size_, use_letterbox_ ? 1 : 0 );
     auto outputs = session_->run(input_shape, input_data);
 
     if (outputs.empty()) return results;
@@ -349,6 +358,8 @@ std::vector<DocLayoutYOLOResult> DocLayoutYOLOAnalyzer::analyze(const cv::Mat& i
 
     if (all_boxes.empty()) return results;
 
+    OCR_LOG_DEBUG( "layout", "analyze: %d raw detections before NMS", static_cast<int>( all_boxes.size() ) );
+
     std::vector<std::vector<float>> nms_input;
     for (const auto& b : all_boxes) {
         nms_input.push_back({b[0], b[1], b[2], b[3], b[4]});
@@ -359,6 +370,8 @@ std::vector<DocLayoutYOLOResult> DocLayoutYOLOAnalyzer::analyze(const cv::Mat& i
     for (int idx : keep) {
         kept_boxes.push_back(all_boxes[idx]);
     }
+
+    OCR_LOG_DEBUG( "layout", "analyze: %d detections after NMS", static_cast<int>( kept_boxes.size() ) );
 
     if (use_letterbox_) {
         scale_boxes(kept_boxes, ratio, pad_left, pad_top, ori_h, ori_w);

@@ -1,6 +1,7 @@
 #include "table_recognizer.h"
 #include "table_cls.h"
 #include "unet_table_rec.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,8 @@ constexpr float TableRecognizer::STD[3];
 
 TableRecognizer::TableRecognizer( const Config &cfg )
     : beg_idx_( 0 ), end_idx_( 0 ), model_type_( cfg.model_type ) {
+
+    OCR_LOG_INFO( "table", "TableRecognizer: model_type=%d", static_cast<int>( cfg.model_type ) );
 
     if ( cfg.model_type == TableModelType::UNET_SLANET_PLUS ) {
         if ( !cfg.cls_model_path.empty() ) {
@@ -107,11 +110,16 @@ TableRecognizer::~TableRecognizer() = default;
 
 TableResult TableRecognizer::recognize( const cv::Mat &img ) {
     TableResult result;
-    if ( img.empty() )
+    if ( img.empty() ) {
+        OCR_LOG_TRACE( "table", "recognize: empty input image" );
         return result;
+    }
+
+    OCR_LOG_TRACE( "table", "recognize: input image %dx%d, model_type=%d", img.cols, img.rows, static_cast<int>( model_type_ ) );
 
     if ( model_type_ == TableModelType::UNET ) {
         if ( unet_rec_ ) {
+            OCR_LOG_DEBUG( "table", "recognize: using UNet model" );
             auto unet_res = unet_rec_->recognize( img );
             result.cell_bboxes = std::move( unet_res.cell_bboxes );
             result.logic_points = std::move( unet_res.logic_points );
@@ -124,6 +132,8 @@ TableResult TableRecognizer::recognize( const cv::Mat &img ) {
         std::string table_type = "wireless";
         if ( classifier_ )
             table_type = classifier_->classify( img );
+
+        OCR_LOG_DEBUG( "table", "recognize: UNet+SLANet, table_type=%s", table_type.c_str() );
 
         if ( table_type == "wired" && unet_rec_ ) {
             auto unet_res = unet_rec_->recognize( img );
@@ -173,6 +183,7 @@ TableResult TableRecognizer::recognize( const cv::Mat &img ) {
 
     /* Step 2: Run inference */
     std::vector<int64_t> input_shape = { 1, 3, MAX_LEN, MAX_LEN };
+    OCR_LOG_TRACE( "table", "recognize: SLANet inference [1,3,%d,%d]", MAX_LEN, MAX_LEN );
     auto outputs = session_->run( input_shape, input_data );
 
     if ( outputs.size() < 2 )
@@ -202,6 +213,9 @@ TableResult TableRecognizer::recognize( const cv::Mat &img ) {
 
     decode( bbox_preds, struct_probs, num_tokens, num_classes,
             ori_h, ori_w, structure_list, cell_bboxes, mean_score );
+
+    OCR_LOG_DEBUG( "table", "recognize: decoded %d tokens, %d cells, score=%.3f",
+                   static_cast<int>( structure_list.size() ), static_cast<int>( cell_bboxes.size() ), mean_score );
 
     if ( model_type_ == TableModelType::SLANET_PLUS ||
          model_type_ == TableModelType::UNET_SLANET_PLUS ) {

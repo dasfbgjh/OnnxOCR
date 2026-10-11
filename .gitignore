@@ -24,4 +24,4 @@ CMakeUserPresets.json
 /3rdparty/opencv-static/windows-x64
 /3rdparty/opencv-static/windows-x86
 /3rdparty/onnxruntime-1.21.0/windows-x64
-/models
+/models/**/*.onnx

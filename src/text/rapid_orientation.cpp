@@ -1,4 +1,5 @@
 #include "rapid_orientation.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,13 +10,17 @@ namespace ocr {
 RapidOrientationClassifier::RapidOrientationClassifier(const Config& cfg)
     : batch_num_(cfg.batch_num), cls_thresh_(cfg.cls_thresh) {
 
+    OCR_LOG_INFO( "cls", "RapidOrientation: batch=%d thresh=%.2f", cfg.batch_num, cfg.cls_thresh );
+
     session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
 
     std::vector<int64_t> warmup_shape = {1, 3, 224, 224};
     std::vector<float> dummy(3 * 224 * 224, 0.0f);
     try {
         session_->run(warmup_shape, dummy);
-    } catch (...) {}
+    } catch (...) {
+        OCR_LOG_WARN( "cls", "RapidOrientation: warm-up inference failed (non-fatal)" );
+    }
 }
 
 RapidOrientationClassifier::~RapidOrientationClassifier() = default;
@@ -102,11 +107,15 @@ RapidOrientationClassifier::classify(std::vector<cv::Mat>& img_list) {
     int img_num = static_cast<int>(img_list.size());
     if (img_num == 0) return {};
 
+    OCR_LOG_TRACE( "cls", "orientation: %d images, batch_size=%d", img_num, batch_num_ );
+
     std::vector<Result> cls_res(img_num, {"0", 0.0f});
 
     for (int beg = 0; beg < img_num; beg += batch_num_) {
         int end = std::min(img_num, beg + batch_num_);
         int batch_size = end - beg;
+
+        OCR_LOG_TRACE( "cls", "orientation: batch [%d..%d) size=%d", beg, end, batch_size );
 
         std::vector<float> batch_data;
         batch_data.reserve(static_cast<size_t>(batch_size * 3 * 224 * 224));
@@ -157,14 +166,19 @@ RapidOrientationClassifier::classify(std::vector<cv::Mat>& img_list) {
             if (max_prob >= cls_thresh_) {
                 if (label == "90") {
                     cv::rotate(img_list[orig_idx], img_list[orig_idx], cv::ROTATE_90_COUNTERCLOCKWISE);
+                    OCR_LOG_TRACE( "cls", "orientation: image[%d] rotated 90 (score=%.3f)", orig_idx, max_prob );
                 } else if (label == "180") {
                     cv::rotate(img_list[orig_idx], img_list[orig_idx], cv::ROTATE_180);
+                    OCR_LOG_TRACE( "cls", "orientation: image[%d] rotated 180 (score=%.3f)", orig_idx, max_prob );
                 } else if (label == "270") {
                     cv::rotate(img_list[orig_idx], img_list[orig_idx], cv::ROTATE_90_CLOCKWISE);
+                    OCR_LOG_TRACE( "cls", "orientation: image[%d] rotated 270 (score=%.3f)", orig_idx, max_prob );
                 }
             }
         }
     }
+
+    OCR_LOG_DEBUG( "cls", "orientation: completed %d images", img_num );
 
     return cls_res;
 }

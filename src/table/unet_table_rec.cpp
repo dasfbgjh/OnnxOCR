@@ -1,4 +1,5 @@
 #include "unet_table_rec.h"
+#include "logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,7 @@ constexpr float UnetTableRecognizer::MEAN[3];
 constexpr float UnetTableRecognizer::STD[3];
 
 UnetTableRecognizer::UnetTableRecognizer( const Config &cfg ) {
+    OCR_LOG_INFO( "table", "UnetTableRecognizer: initializing" );
     session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.use_gpu, cfg.gpu_id );
 }
 

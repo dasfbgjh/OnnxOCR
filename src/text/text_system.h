@@ -38,10 +38,8 @@ public:
         float score;
     };
 
-    /* Run the full OCR pipeline on a BGR image.
-       If cls is true and angle classification is enabled, images will be
-       classified and rotated before recognition. */
-    std::vector<Result> run(const cv::Mat& img, bool cls = true);
+    /* Run the full OCR pipeline on a BGR image. */
+    std::vector<Result> run(const cv::Mat& img);
 
 private:
     std::unique_ptr<TextDetector> detector_;
