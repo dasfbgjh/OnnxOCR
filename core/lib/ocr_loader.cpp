@@ -1,4 +1,4 @@
-#include "ocr_dynamic_loader.h"
+#include "ocr_loader.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -9,12 +9,10 @@
 #include <dlfcn.h>
 #endif
 
-#include <cstring>
-
 namespace ocr {
 
 // ---- 平台辅助函数 ----
-
+#ifdef OCR_DYNAMIC_LOADER
 #ifdef _WIN32
 
 static std::string extract_dir( const std::string &path ) {
@@ -129,13 +127,14 @@ static std::string platform_error() {
     return err ? err : "no error";
 }
 #endif
+#endif
+// ---- OcrLoader ----
 
-// ---- OcrDynamicLoader ----
-
-OcrDynamicLoader::OcrDynamicLoader( const std::string &lib_path ) {
+OcrLoader::OcrLoader( const std::string &lib_path ) {
+#ifdef OCR_DYNAMIC_LOADER
     lib_handle_ = platform_load( lib_path );
     if ( !lib_handle_ ) {
-        throw DynamicLoaderError(
+        throw LoaderError(
             "failed to load OnnxOCR library '" +
             ( lib_path.empty() ? std::string( "default" ) : lib_path ) +
             "': " + platform_error() );
@@ -148,75 +147,76 @@ OcrDynamicLoader::OcrDynamicLoader( const std::string &lib_path ) {
         lib_handle_ = nullptr;
         throw;
     }
+#else
+    resolve_symbols();
+#endif
 }
 
-OcrDynamicLoader::~OcrDynamicLoader() {
+OcrLoader::~OcrLoader() {
+#ifdef OCR_DYNAMIC_LOADER
     if ( lib_handle_ ) {
         platform_unload( lib_handle_ );
         lib_handle_ = nullptr;
     }
+#endif
 }
 
-#define Name_Fn( name ) { #name, reinterpret_cast<void **>( &name##_fn_ ) }
-
-void OcrDynamicLoader::resolve_symbols() {
-    struct SymEntry {
-        const char *name;
-        void **target;
-    };
-    SymEntry entries[] = {
-        Name_Fn( last_error ),
-        Name_Fn( version ),
-
-        // 日志API
-        Name_Fn( ocr_set_log_level ),
-        Name_Fn( ocr_get_log_level ),
-        Name_Fn( ocr_set_log_callback ),
-
-        // OCR API
-        Name_Fn( ocr_create ),
-        Name_Fn( ocr_destroy ),
-        Name_Fn( ocr_run ),
-        Name_Fn( ocr_run_file ),
-        Name_Fn( ocr_free_results ),
-
-        // 车牌识别API
-        Name_Fn( plate_create ),
-        Name_Fn( plate_destroy ),
-        Name_Fn( plate_run ),
-        Name_Fn( plate_run_file ),
-        Name_Fn( plate_free_results ),
-
-        // 表格识别API
-        Name_Fn( table_create ),
-        Name_Fn( table_destroy ),
-        Name_Fn( table_run ),
-        Name_Fn( table_run_file ),
-        Name_Fn( table_free_result ),
-
-        // 版面分析统一API
-        Name_Fn( doclayout_yolo_create ),
-        Name_Fn( doclayout_yolo_destroy ),
-        Name_Fn( doclayout_yolo_run ),
-        Name_Fn( doclayout_yolo_run_file ),
-        Name_Fn( doc_layout_free_results ),
-
-        // 图像显示API
-        Name_Fn( image_show_rects ),
-        Name_Fn( image_show_rects_file ),
-
-    };
-
-    for ( const auto &e : entries ) {
-        *e.target = platform_resolve( lib_handle_, e.name );
-        if ( !*e.target ) {
-            throw DynamicLoaderError(
-                std::string( "failed to resolve symbol '" ) + e.name +
+void OcrLoader::resolve_symbols() {
+#ifdef OCR_DYNAMIC_LOADER
+#define RESOLVE_SYMBOL( name ) resolve( #name, reinterpret_cast<void **>( &name##_fn_ ) )
+    auto resolve = [this]( const char *name, void **target ) {
+        *target = platform_resolve( lib_handle_, name );
+        if ( !*target ) {
+            throw LoaderError(
+                std::string( "failed to resolve symbol '" ) + name +
                 "': " + platform_error() );
         }
-    }
-}
+    };
+#else
+#define RESOLVE_SYMBOL( name ) name##_fn_ = ::name
+#endif
 
-#undef Name_Fn
+    RESOLVE_SYMBOL( ocr_last_error );
+    RESOLVE_SYMBOL( ocr_version );
+
+    // 日志API
+    RESOLVE_SYMBOL( ocr_set_log_level );
+    RESOLVE_SYMBOL( ocr_get_log_level );
+    RESOLVE_SYMBOL( ocr_set_log_callback );
+
+    // OCR API
+    RESOLVE_SYMBOL( ocr_create );
+    RESOLVE_SYMBOL( ocr_destroy );
+    RESOLVE_SYMBOL( ocr_run );
+    RESOLVE_SYMBOL( ocr_run_file );
+    RESOLVE_SYMBOL( ocr_free_results );
+
+    // 车牌识别API
+    RESOLVE_SYMBOL( plate_create );
+    RESOLVE_SYMBOL( plate_destroy );
+    RESOLVE_SYMBOL( plate_run );
+    RESOLVE_SYMBOL( plate_run_file );
+    RESOLVE_SYMBOL( plate_free_results );
+
+    // 表格识别API
+    RESOLVE_SYMBOL( table_create );
+    RESOLVE_SYMBOL( table_destroy );
+    RESOLVE_SYMBOL( table_run );
+    RESOLVE_SYMBOL( table_run_file );
+    RESOLVE_SYMBOL( table_free_result );
+
+    // 版面分析统一API
+    RESOLVE_SYMBOL( doclayout_yolo_create );
+    RESOLVE_SYMBOL( doclayout_yolo_destroy );
+    RESOLVE_SYMBOL( doclayout_yolo_run );
+    RESOLVE_SYMBOL( doclayout_yolo_run_file );
+    RESOLVE_SYMBOL( doc_layout_free_results );
+
+    // 图像显示API
+    RESOLVE_SYMBOL( image_show_rects );
+    RESOLVE_SYMBOL( image_show_rects_file );
+
+#undef RESOLVE_SYMBOL
+}
 
 } // namespace ocr

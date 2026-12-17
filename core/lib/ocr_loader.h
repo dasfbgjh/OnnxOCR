@@ -1,18 +1,17 @@
-#ifndef OCR_DYNAMIC_LOADER_H
-#define OCR_DYNAMIC_LOADER_H
+#ifndef OCR__LOADER_H
+#define OCR__LOADER_H
 
 #include "ocr.h"
 
-#include <memory>
 #include <string>
 #include <stdexcept>
 
 namespace ocr {
 
 /* 动态加载失败时抛出的异常。 */
-class DynamicLoaderError : public std::runtime_error {
+class LoaderError : public std::runtime_error {
 public:
-    explicit DynamicLoaderError( const std::string &msg ) : std::runtime_error( msg ) {
+    explicit LoaderError( const std::string &msg ) : std::runtime_error( msg ) {
     }
 };
 
@@ -21,7 +20,7 @@ public:
    DLL在运行时通过LoadLibrary/dlopen发现并加载。
 
    用法：
-     OcrDynamicLoader loader("OnnxOCR.dll");            // 或 "libOnnxOCR.so"
+     OcrLoader loader("OnnxOCR.dll");            // 或 "libOnnxOCR.so"
      OcrHandle* h = loader.create(config);
      OcrResultList results;
      loader.run_file(h, "test.jpg", &results);
@@ -29,19 +28,19 @@ public:
      loader.destroy(h);
 
    加载器在其生命周期内保持库的加载状态。销毁加载器会使通过它创建的所有句柄失效。 */
-class OcrDynamicLoader {
+class OcrLoader {
 public:
     /* 从`lib_path`加载OCR共享库。
        如果lib_path为空，则尝试默认名称：
          Windows: "OnnxOCR.dll", "OnnxOCR"
          Linux:   "libOnnxOCR.so"
          macOS:   "libOnnxOCR.dylib"
-       失败时抛出DynamicLoaderError。 */
-    explicit OcrDynamicLoader( const std::string &lib_path = "" );
-    ~OcrDynamicLoader();
+       失败时抛出LoaderError。 */
+    explicit OcrLoader( const std::string &lib_path = "" );
+    ~OcrLoader();
 
-    OcrDynamicLoader( const OcrDynamicLoader & ) = delete;
-    OcrDynamicLoader &operator=( const OcrDynamicLoader & ) = delete;
+    OcrLoader( const OcrLoader & ) = delete;
+    OcrLoader &operator=( const OcrLoader & ) = delete;
 
     /* 库是否成功加载且所有符号已解析。 */
     bool is_loaded() const noexcept {
@@ -50,11 +49,11 @@ public:
 
     /* 获取最后的错误信息（线程局部）。无错误时返回nullptr。 */
     const char *last_error() const {
-        return last_error_fn_();
+        return ocr_last_error_fn_();
     }
 
     const char *version() const {
-        return version_fn_();
+        return ocr_version_fn_();
     }
 
     /* ---- 日志API ---- */
@@ -109,12 +108,12 @@ public:
         ocr_free_results_fn_( results );
     }
 
-    /* 便捷辅助函数，出错时抛出异常。创建实例，如果创建失败则抛出DynamicLoaderError。 */
+    /* 便捷辅助函数，出错时抛出异常。创建实例，如果创建失败则抛出LoaderError。 */
     OcrHandle *create_or_throw( const OcrConfig *config ) {
         OcrHandle *h = ocr_create_fn_( config );
         if ( !h ) {
-            const char *err = last_error_fn_();
-            throw DynamicLoaderError( err ? err : "ocr_create返回NULL" );
+            const char *err = ocr_last_error_fn_();
+            throw LoaderError( err ? err : "ocr_create返回NULL" );
         }
         return h;
     }
@@ -155,8 +154,8 @@ public:
     PlateHandle *plate_create_or_throw( const PlateConfig *config ) {
         PlateHandle *h = plate_create_fn_( config );
         if ( !h ) {
-            const char *err = last_error_fn_();
-            throw DynamicLoaderError( err ? err : "plate_create返回NULL" );
+            const char *err = ocr_last_error_fn_();
+            throw LoaderError( err ? err : "plate_create返回NULL" );
         }
         return h;
     }
@@ -197,8 +196,8 @@ public:
     TableHandle *table_create_or_throw( const TableConfig *config ) {
         TableHandle *h = table_create_fn_( config );
         if ( !h ) {
-            const char *err = last_error_fn_();
-            throw DynamicLoaderError( err ? err : "table_create返回NULL" );
+            const char *err = ocr_last_error_fn_();
+            throw LoaderError( err ? err : "table_create返回NULL" );
         }
         return h;
     }
@@ -229,8 +228,8 @@ public:
     DocLayoutYOLOHandle *doclayout_yolo_create_or_throw( const DocLayoutYOLOConfig *config ) {
         DocLayoutYOLOHandle *h = doclayout_yolo_create_fn_( config );
         if ( !h ) {
-            const char *err = last_error_fn_();
-            throw DynamicLoaderError( err ? err : "doclayout_yolo_create返回NULL" );
+            const char *err = ocr_last_error_fn_();
+            throw LoaderError( err ? err : "doclayout_yolo_create返回NULL" );
         }
         return h;
     }
@@ -313,8 +312,8 @@ private:
     // 平台相关的库句柄（Windows上为HMODULE，Unix上为void*）
     void *lib_handle_ = nullptr;
 
-    LastErrorFn last_error_fn_ = nullptr;
-    VersionFn version_fn_ = nullptr;
+    LastErrorFn ocr_last_error_fn_ = nullptr;
+    VersionFn ocr_version_fn_ = nullptr;
 
     // ---- OCR已解析符号 ----
     OcrCreateFn ocr_create_fn_ = nullptr;
@@ -357,7 +356,7 @@ private:
    析构时自动调用destroy()。 */
 class OcrHandleGuard {
 public:
-    OcrHandleGuard( OcrDynamicLoader &loader, OcrHandle *handle )
+    OcrHandleGuard( OcrLoader &loader, OcrHandle *handle )
         : loader_( &loader ), handle_( handle ) {
     }
 
@@ -384,7 +383,7 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     OcrHandle *handle_;
 };
 
@@ -392,7 +391,7 @@ private:
    析构时自动调用free_results()。 */
 class OcrResultGuard {
 public:
-    OcrResultGuard( OcrDynamicLoader &loader ) : loader_( &loader ) {
+    OcrResultGuard( OcrLoader &loader ) : loader_( &loader ) {
     }
     ~OcrResultGuard() {
         if ( loader_ )
@@ -420,7 +419,7 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     OcrResultList list_ = { nullptr, 0 };
 };
 
@@ -428,7 +427,7 @@ private:
    析构时自动调用plate_destroy()。 */
 class PlateHandleGuard {
 public:
-    PlateHandleGuard( OcrDynamicLoader &loader, PlateHandle *handle )
+    PlateHandleGuard( OcrLoader &loader, PlateHandle *handle )
         : loader_( &loader ), handle_( handle ) {
     }
 
@@ -455,7 +454,7 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     PlateHandle *handle_;
 };
 
@@ -463,7 +462,7 @@ private:
    析构时自动调用plate_free_results()。 */
 class PlateResultGuard {
 public:
-    PlateResultGuard( OcrDynamicLoader &loader ) : loader_( &loader ) {
+    PlateResultGuard( OcrLoader &loader ) : loader_( &loader ) {
     }
     ~PlateResultGuard() {
         if ( loader_ )
@@ -491,7 +490,7 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     PlateResultList list_ = { nullptr, 0 };
 };
 
@@ -499,7 +498,7 @@ private:
    析构时自动调用table_destroy()。 */
 class TableHandleGuard {
 public:
-    TableHandleGuard( OcrDynamicLoader &loader, TableHandle *handle )
+    TableHandleGuard( OcrLoader &loader, TableHandle *handle )
         : loader_( &loader ), handle_( handle ) {
     }
 
@@ -526,7 +525,7 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     TableHandle *handle_;
 };
 
@@ -534,7 +533,7 @@ private:
    析构时自动调用table_free_result()。 */
 class TableResultGuard {
 public:
-    TableResultGuard( OcrDynamicLoader &loader ) : loader_( &loader ) {
+    TableResultGuard( OcrLoader &loader ) : loader_( &loader ) {
     }
     ~TableResultGuard() {
         if ( loader_ )
@@ -552,7 +551,7 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     TableResult result_ = { nullptr, nullptr, 0, 0.0f };
 };
 
@@ -560,7 +559,7 @@ private:
    析构时自动调用doc_layout_free_results()。 */
 class DocLayoutResultGuard {
 public:
-    DocLayoutResultGuard( OcrDynamicLoader &loader ) : loader_( &loader ) {
+    DocLayoutResultGuard( OcrLoader &loader ) : loader_( &loader ) {
     }
     ~DocLayoutResultGuard() {
         if ( loader_ )
@@ -588,14 +587,14 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     DocLayoutItemList list_ = { nullptr, 0 };
 };
 
 /* RAII包装器，拥有通过加载器创建的DocLayoutYOLOHandle。 */
 class DocLayoutYOLOHandleGuard {
 public:
-    DocLayoutYOLOHandleGuard( OcrDynamicLoader &loader, DocLayoutYOLOHandle *handle )
+    DocLayoutYOLOHandleGuard( OcrLoader &loader, DocLayoutYOLOHandle *handle )
         : loader_( &loader ), handle_( handle ) {
     }
 
@@ -622,10 +621,10 @@ public:
     }
 
 private:
-    OcrDynamicLoader *loader_;
+    OcrLoader *loader_;
     DocLayoutYOLOHandle *handle_;
 };
 
 } // namespace ocr
 
-#endif /* OCR_DYNAMIC_LOADER_H */
+#endif /* OCR__LOADER_H */

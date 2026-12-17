@@ -30,10 +30,10 @@ typedef struct {
 } RectBox;
 
 /* 获取最后的错误信息（线程局部）。无错误时返回NULL。 */
-OCR_API const char *last_error();
+OCR_API const char *ocr_last_error();
 
 /* 获取库版本号。 */
-OCR_API const char *version();
+OCR_API const char *ocr_version();
 
 /* ===================== 日志API ===================== */
 

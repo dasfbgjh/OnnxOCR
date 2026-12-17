@@ -1,10 +1,10 @@
 #include <iostream>
 #include <vector>
-#include "ocr_dynamic_loader.h"
+#include "ocr_loader.h"
 
 #define PREFIX "D:/project/cmake/OnnxOCR"
 
-static ocr::OcrDynamicLoader *g_loader = nullptr;
+static ocr::OcrLoader *g_loader = nullptr;
 
 static const char *level_name( int level ) {
     static const char *names[] = { "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF" };
@@ -242,8 +242,8 @@ int main( int argc, char *argv[] ) {
     system( "chcp 65001 >nul" );
 
     try {
-        g_loader = new ocr::OcrDynamicLoader( LIB_PATH "/Release/OnnxOCR.dll" );
-    } catch ( const ocr::DynamicLoaderError &e ) {
+        g_loader = new ocr::OcrLoader();
+    } catch ( const ocr::LoaderError &e ) {
         printf( "Failed to load OnnxOCR.dll: %s\n", e.what() );
         return 1;
     }

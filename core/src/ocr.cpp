@@ -1,3 +1,7 @@
+#ifdef _WIN32
+#include <cstdio>
+#endif
+
 #include "ocr.h"
 
 #include "text_system.h"
@@ -42,14 +46,86 @@ static void set_error( const std::string &msg ) {
     ocr::set_last_error( msg );
 }
 
-OCR_API const char *last_error() {
+OCR_API const char *ocr_last_error() {
     if ( g_error.empty() )
         return nullptr;
     return g_error.c_str();
 }
 
-OCR_API const char *version() {
+OCR_API const char *ocr_version() {
     return OCR_VERSION;
+}
+
+#ifdef _WIN32
+/* UTF-8 转 UTF-16 路径（自行解码，避免引入 windows.h 导致 ERROR 等宏冲突） */
+static std::wstring utf8_to_wide( const std::string &s ) {
+    std::wstring w;
+    w.reserve( s.size() );
+    size_t i = 0;
+    while ( i < s.size() ) {
+        unsigned int cp = 0;
+        unsigned char c = static_cast<unsigned char>( s[i] );
+        if ( c < 0x80 ) {
+            cp = c;
+            i += 1;
+        } else if ( ( c & 0xE0 ) == 0xC0 && i + 1 < s.size() ) {
+            cp = ( ( c & 0x1F ) << 6 ) | ( s[i + 1] & 0x3F );
+            i += 2;
+        } else if ( ( c & 0xF0 ) == 0xE0 && i + 2 < s.size() ) {
+            cp = ( ( c & 0x0F ) << 12 ) | ( ( s[i + 1] & 0x3F ) << 6 ) | ( s[i + 2] & 0x3F );
+            i += 3;
+        } else if ( ( c & 0xF8 ) == 0xF0 && i + 3 < s.size() ) {
+            cp = ( ( c & 0x07 ) << 18 ) | ( ( s[i + 1] & 0x3F ) << 12 ) | ( ( s[i + 2] & 0x3F ) << 6 ) | ( s[i + 3] & 0x3F );
+            i += 4;
+        } else {
+            w += static_cast<wchar_t>( c );
+            i += 1;
+            continue;
+        }
+        if ( cp <= 0xFFFF ) {
+            w += static_cast<wchar_t>( cp );
+        } else {
+            cp -= 0x10000;
+            w += static_cast<wchar_t>( 0xD800 + ( cp >> 10 ) );
+            w += static_cast<wchar_t>( 0xDC00 + ( cp & 0x3FF ) );
+        }
+    }
+    return w;
+}
+#endif
+
+/* 读取图片文件。Windows 下 OpenCV 的 imread 只接受 ANSI 窄路径，
+   路径含非 ASCII 字符时按 UTF-8 解释并用宽字符方式读取，以支持中文路径。 */
+static cv::Mat read_image_file( const std::string &path ) {
+#ifdef _WIN32
+    bool hasNonAscii = false;
+    for ( size_t i = 0; i < path.size(); i++ ) {
+        if ( static_cast<unsigned char>( path[i] ) >= 0x80 ) {
+            hasNonAscii = true;
+            break;
+        }
+    }
+    if ( hasNonAscii ) {
+        std::wstring wpath = utf8_to_wide( path );
+        if ( !wpath.empty() ) {
+            FILE *fp = nullptr;
+            if ( _wfopen_s( &fp, wpath.c_str(), L"rb" ) == 0 && fp ) {
+                std::vector<unsigned char> buf;
+                unsigned char chunk[4096];
+                size_t n = 0;
+                while ( ( n = fread( chunk, 1, sizeof( chunk ), fp ) ) > 0 )
+                    buf.insert( buf.end(), chunk, chunk + n );
+                fclose( fp );
+                if ( !buf.empty() ) {
+                    cv::Mat img = cv::imdecode( buf, cv::IMREAD_COLOR );
+                    if ( !img.empty() )
+                        return img;
+                }
+            }
+        }
+    }
+#endif
+    return cv::imread( path, cv::IMREAD_COLOR );
 }
 
 /* ---- Log API ---- */
@@ -266,7 +342,7 @@ OCR_API int ocr_run_file( OcrHandle *handle,
         return -1;
     }
 
-    cv::Mat img = cv::imread( image_path, cv::IMREAD_COLOR );
+    cv::Mat img = read_image_file( image_path );
     if ( img.empty() ) {
         set_error( std::string( "failed to read image: " ) + image_path );
         return -1;
@@ -415,7 +491,7 @@ OCR_API int plate_run_file( PlateHandle *handle,
         set_error( "image_path is NULL" );
         return -1;
     }
-    cv::Mat img = cv::imread( image_path, cv::IMREAD_COLOR );
+    cv::Mat img = read_image_file( image_path );
     if ( img.empty() ) {
         set_error( std::string( "failed to read image: " ) + image_path );
         return -1;
@@ -584,7 +660,7 @@ OCR_API int table_run_file( TableHandle *handle,
         set_error( "image_path is NULL" );
         return -1;
     }
-    cv::Mat img = cv::imread( image_path, cv::IMREAD_COLOR );
+    cv::Mat img = read_image_file( image_path );
     if ( img.empty() ) {
         set_error( std::string( "failed to read image: " ) + image_path );
         return -1;
@@ -763,7 +839,7 @@ OCR_API int doclayout_yolo_run_file( DocLayoutYOLOHandle *handle,
         set_error( "image_path is NULL" );
         return -1;
     }
-    cv::Mat img = cv::imread( image_path, cv::IMREAD_COLOR );
+    cv::Mat img = read_image_file( image_path );
     if ( img.empty() ) {
         set_error( std::string( "failed to read image: " ) + image_path );
         return -1;
@@ -849,7 +925,7 @@ OCR_API int image_show_rects_file( const char *image_path,
         set_error( "image_path is NULL" );
         return -1;
     }
-    cv::Mat img = cv::imread( image_path, cv::IMREAD_COLOR );
+    cv::Mat img = read_image_file( image_path );
     if ( img.empty() ) {
         set_error( std::string( "failed to read image: " ) + image_path );
         return -1;
