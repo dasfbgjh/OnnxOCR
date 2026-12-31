@@ -404,7 +404,7 @@ std::vector<TextBox> db_post_process_batch(const cv::Mat& pred_batch,
 
     cv::Mat mask = segmentation;
     if (cfg.use_dilation) {
-        cv::Mat kernel = (cv::Mat_<uchar>(2, 2) << 1, 1, 1, 1);
+        cv::Mat kernel = cv::Mat::ones(2, 2, CV_8U);
         cv::Mat seg_u8;
         segmentation.convertTo(seg_u8, CV_8U);
         cv::dilate(seg_u8, mask, kernel);
