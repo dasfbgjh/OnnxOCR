@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -221,6 +222,32 @@ static bool writeJsonToFile( const fs::path &path, const std::vector<HtmlResultI
     return true;
 }
 
+// 从图片块的 box（四点多边形）计算外接矩形，返回像素坐标
+static bool figureBoxToRect( const json &box, int &x1, int &y1, int &x2, int &y2 ) {
+    if ( !box.is_array() || box.empty() )
+        return false;
+
+    float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
+    for ( const auto &pt : box ) {
+        if ( !pt.is_object() || !pt.contains( "x" ) || !pt.contains( "y" ) )
+            return false;
+        float px = pt.value( "x", 0.0f );
+        float py = pt.value( "y", 0.0f );
+        minX = std::min( minX, px );
+        minY = std::min( minY, py );
+        maxX = std::max( maxX, px );
+        maxY = std::max( maxY, py );
+    }
+    if ( maxX <= minX || maxY <= minY )
+        return false;
+
+    x1 = static_cast<int>( std::floor( minX ) );
+    y1 = static_cast<int>( std::floor( minY ) );
+    x2 = static_cast<int>( std::ceil( maxX ) );
+    y2 = static_cast<int>( std::ceil( maxY ) );
+    return x2 > x1 && y2 > y1;
+}
+
 static void printModels( OcrCliEngine &engine ) {
     std::cout << "\n=== 可用模型列表 ===\n";
 
@@ -276,6 +303,14 @@ static void printModels( OcrCliEngine &engine ) {
     std::cout << "\n";
 }
 
+static int deviceTypeFromString( const std::string &device ) {
+    if ( device == "gpu" )
+        return OCR_DEVICE_GPU;
+    if ( device == "directml" )
+        return OCR_DEVICE_DIRECTML;
+    return OCR_DEVICE_CPU;
+}
+
 static int runMain( int argc, char *argv[] ) {
     CLI::App app{ "图片批量OCR命令行工具" };
     app.set_version_flag( "-V,--version", OCR_VERSION );
@@ -283,17 +318,17 @@ static int runMain( int argc, char *argv[] ) {
     std::string configPath;
     app.add_option( "-c,--config", configPath, "配置JSON文件路径" );
 
-    std::string ocrDir;
-    app.add_option( "--ocr-dir", ocrDir, "OCR模型目录（覆盖配置文件中的ocrDir）" );
+    std::string modelRoot;
+    app.add_option( "--model-root", modelRoot, "模型根目录（覆盖配置文件中的modelRoot）" );
 
-    std::string modelId;
-    app.add_option( "--model", modelId, "文本识别模型ID（覆盖配置文件）" );
+    std::string textModelId;
+    app.add_option( "--text-model", textModelId, "文本识别模型ID（覆盖配置文件）" );
 
     std::string clsModelId;
     app.add_option( "--cls-model", clsModelId, "角度检测模型ID（覆盖配置文件）" );
 
-    std::string layoutId;
-    app.add_option( "--layout", layoutId, "版面分析模型ID（覆盖配置文件）" );
+    std::string layoutModelId;
+    app.add_option( "--layout-model", layoutModelId, "版面分析模型ID（覆盖配置文件）" );
 
     std::string mode;
     app.add_option( "--mode", mode, "识别模式: doc(文档) / table(表格) / plate(车牌)" )->check( []( const std::string &v ) -> std::string {
@@ -323,6 +358,16 @@ static int runMain( int argc, char *argv[] ) {
 
     std::string plateModelId;
     app.add_option( "--plate-model", plateModelId, "车牌模型ID" );
+
+    std::string deviceStr;
+    app.add_option( "--device", deviceStr, "推理设备: cpu/gpu/directml（覆盖配置文件）" )->check( []( const std::string &v ) -> std::string {
+        if ( v != "cpu" && v != "gpu" && v != "directml" )
+            return "设备必须是 cpu/gpu/directml";
+        return {};
+    } );
+
+    int deviceId = -1;
+    app.add_option( "--device-id", deviceId, "设备ID（CUDA显卡编号或DirectML适配器序号，默认0）" );
 
     std::string outputPath;
     app.add_option( "-o,--output", outputPath, "输出HTML文件路径（默认: ocr_results.html）" );
@@ -358,7 +403,7 @@ static int runMain( int argc, char *argv[] ) {
     // Generate default config
     if ( genConfig ) {
         OcrCliConfig defaultCfg;
-        defaultCfg.ocrDir = defaultModelDir;
+        defaultCfg.modelRoot = defaultModelDir;
         std::string err;
         if ( saveConfigToFile( configFilePath, defaultCfg, err ) ) {
             std::cout << "已生成默认配置文件: " << configPathDisplay << std::endl;
@@ -378,27 +423,27 @@ static int runMain( int argc, char *argv[] ) {
             std::cerr << "配置文件格式错误(" << configPathDisplay << "): " << err
                       << "，将使用默认配置并重新生成" << std::endl;
             cfg = OcrCliConfig();
-            cfg.ocrDir = defaultModelDir;
+            cfg.modelRoot = defaultModelDir;
             std::string saveErr;
             saveConfigToFile( configFilePath, cfg, saveErr );
         }
     } else {
         cfg = OcrCliConfig();
-        cfg.ocrDir = defaultModelDir;
+        cfg.modelRoot = defaultModelDir;
         std::string saveErr;
         saveConfigToFile( configFilePath, cfg, saveErr );
         std::cout << "配置文件不存在，已生成默认配置: " << configPathDisplay << std::endl;
     }
 
     // CLI args override config
-    if ( !ocrDir.empty() )
-        cfg.ocrDir = pathToUtf8( inputToPath( ocrDir ) );
-    if ( !modelId.empty() )
-        cfg.model = modelId;
+    if ( !modelRoot.empty() )
+        cfg.modelRoot = pathToUtf8( inputToPath( modelRoot ) );
+    if ( !textModelId.empty() )
+        cfg.textModel = textModelId;
     if ( !clsModelId.empty() )
         cfg.clsModel = clsModelId;
-    if ( !layoutId.empty() )
-        cfg.layout = layoutId;
+    if ( !layoutModelId.empty() )
+        cfg.layoutModel = layoutModelId;
     if ( !mode.empty() )
         cfg.mode = mode;
     if ( !tableAlgo.empty() )
@@ -413,14 +458,18 @@ static int runMain( int argc, char *argv[] ) {
         cfg.tableWirelessModel = tableWirelessModel;
     if ( !plateModelId.empty() )
         cfg.plateModel = plateModelId;
+    if ( !deviceStr.empty() )
+        cfg.device = deviceStr;
+    if ( deviceId >= 0 )
+        cfg.deviceId = deviceId;
 
     // Determine model dir
-    if ( cfg.ocrDir.empty() ) {
-        cfg.ocrDir = defaultModelDir;
+    if ( cfg.modelRoot.empty() ) {
+        cfg.modelRoot = defaultModelDir;
     }
 
-    // Create engine: exeDir for DLL, ocrDir for models
-    OcrCliEngine engine( exeDir, cfg.ocrDir );
+    // Create engine: exeDir for DLL, modelRoot for models
+    OcrCliEngine engine( exeDir, cfg.modelRoot );
     engine.setLogLevel( verbose ? OCR_LOG_DEBUG : OCR_LOG_WARN );
 
     // List models
@@ -444,6 +493,8 @@ static int runMain( int argc, char *argv[] ) {
 
     // Build run param
     OcrCliRunParam param;
+    param.deviceType = deviceTypeFromString( cfg.device );
+    param.deviceId = cfg.deviceId;
     param.maxSideLen = cfg.maxSideLen;
     param.limitType = cfg.limitType;
     param.boxScoreThresh = cfg.boxScoreThresh;
@@ -459,12 +510,12 @@ static int runMain( int argc, char *argv[] ) {
     param.clsThresh = cfg.clsThresh;
 
     // Auto-select default models if not specified
-    if ( cfg.model.empty() && !engine.getTextModels().empty() )
-        cfg.model = engine.getTextModels()[0].id;
+    if ( cfg.textModel.empty() && !engine.getTextModels().empty() )
+        cfg.textModel = engine.getTextModels()[0].id;
     if ( cfg.clsModel.empty() && !engine.getClsModels().empty() )
         cfg.clsModel = engine.getClsModels()[0].id;
-    if ( cfg.layout.empty() && cfg.mode == "doc" && !engine.getLayoutModels().empty() )
-        cfg.layout = engine.getLayoutModels()[0].id;
+    if ( cfg.layoutModel.empty() && cfg.mode == "doc" && !engine.getLayoutModels().empty() )
+        cfg.layoutModel = engine.getLayoutModels()[0].id;
     if ( cfg.plateModel.empty() && !engine.getPlateModels().empty() )
         cfg.plateModel = engine.getPlateModels()[0].id;
 
@@ -501,7 +552,7 @@ static int runMain( int argc, char *argv[] ) {
 
     // Ensure engine loaded
     std::string err;
-    if ( !engine.ensureLoaded( cfg.mode, cfg.model, cfg.clsModel, cfg.layout,
+    if ( !engine.ensureLoaded( cfg.mode, cfg.textModel, cfg.clsModel, cfg.layoutModel,
                                resolvedTableModel, cfg.tableAlgo,
                                cfg.tableClsModel, cfg.tableWiredModel,
                                cfg.plateModel, param, err ) ) {
@@ -513,6 +564,10 @@ static int runMain( int argc, char *argv[] ) {
         std::cerr << "错误: 表格识别引擎未初始化，请检查表格模型配置（--table-model / --table-algo）" << std::endl;
         return 1;
     }
+
+    // Output paths
+    fs::path htmlFilePath = outputPath.empty() ? fs::path( "ocr_results.html" ) : inputToPath( outputPath );
+    std::string htmlDisplay = pathToUtf8( htmlFilePath );
 
     // Process images
     std::vector<HtmlResultItem> results;
@@ -574,10 +629,57 @@ static int runMain( int argc, char *argv[] ) {
         std::cout << " 失败 " << failCount;
     std::cout << " 耗时 " << formatMs( totalElapsed ) << "\n";
 
-    // Write HTML output
-    fs::path htmlFilePath = outputPath.empty() ? fs::path( "ocr_results.html" ) : inputToPath( outputPath );
-    std::string htmlDisplay = pathToUtf8( htmlFilePath );
+    // Export figure blocks: crop the source image region and save it next to the HTML file
+    fs::path htmlDir = fs::absolute( htmlFilePath ).parent_path();
+    if ( htmlDir.empty() )
+        htmlDir = fs::current_path();
+    int exportedFigures = 0;
+    int failedFigures = 0;
+    for ( auto &r : results ) {
+        if ( !r.error.empty() || !r.data.is_object() )
+            continue;
+        if ( !r.data.contains( "blocks" ) || !r.data["blocks"].is_array() )
+            continue;
 
+        fs::path srcPath = inputToPath( r.filePath );
+        std::string srcStem = pathToUtf8( srcPath.stem() );
+        int figureIndex = 0;
+        for ( auto &block : r.data["blocks"] ) {
+            if ( !block.is_object() || block.value( "type", "" ) != "figure" )
+                continue;
+            figureIndex++;
+
+            int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+            if ( !figureBoxToRect( block.value( "box", json::array() ), x1, y1, x2, y2 ) )
+                continue;
+
+            std::string baseName = srcStem + "_fig" + std::to_string( figureIndex );
+            fs::path outPath = htmlDir / ( baseName + ".png" );
+            int dup = 1;
+            while ( fs::exists( outPath ) ) {
+                outPath = htmlDir / ( baseName + "_" + std::to_string( dup ) + ".png" );
+                dup++;
+            }
+
+            std::string cropErr;
+            if ( engine.cropImageRegion( r.filePath, x1, y1, x2, y2,
+                                         pathToUtf8( outPath ), cropErr ) ) {
+                block["image"] = pathToUtf8( outPath.filename() );
+                exportedFigures++;
+            } else {
+                failedFigures++;
+                std::cerr << "警告: 图片块导出失败(" << r.fileName << "): " << cropErr << std::endl;
+            }
+        }
+    }
+    if ( exportedFigures > 0 || failedFigures > 0 )
+        std::cout << "图片块导出: 成功 " << exportedFigures << " 张";
+    if ( failedFigures > 0 )
+        std::cout << " 失败 " << failedFigures << " 张";
+    if ( exportedFigures > 0 || failedFigures > 0 )
+        std::cout << " (目录: " << pathToUtf8( htmlDir ) << ")\n";
+
+    // Write HTML output
     if ( writeHtmlToFile( htmlFilePath, results ) ) {
         std::cout << "结果已保存到: " << htmlDisplay << std::endl;
     } else {

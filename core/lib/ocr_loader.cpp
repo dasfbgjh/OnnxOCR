@@ -212,6 +212,9 @@ void OcrLoader::resolve_symbols() {
     RESOLVE_SYMBOL( doclayout_yolo_run_file );
     RESOLVE_SYMBOL( doc_layout_free_results );
 
+    // 图像裁剪API
+    RESOLVE_SYMBOL( ocr_crop_image_file );
+
     // 图像显示API
     RESOLVE_SYMBOL( image_show_rects );
     RESOLVE_SYMBOL( image_show_rects_file );

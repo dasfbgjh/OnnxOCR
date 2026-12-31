@@ -152,13 +152,38 @@ OCR_API void ocr_set_log_callback( OcrLogCallback callback ) {
 
 /* ---- Config conversion ---- */
 
+static ocr::DeviceType to_device_type( int device_type ) {
+    switch ( device_type ) {
+    case OCR_DEVICE_GPU:
+        return ocr::DeviceType::CUDA;
+    case OCR_DEVICE_DIRECTML:
+        return ocr::DeviceType::DIRECTML;
+    case OCR_DEVICE_CPU:
+    default:
+        return ocr::DeviceType::CPU;
+    }
+}
+
+static const char *device_type_name( int device_type ) {
+    switch ( device_type ) {
+    case OCR_DEVICE_GPU:
+        return "CUDA";
+    case OCR_DEVICE_DIRECTML:
+        return "DirectML";
+    case OCR_DEVICE_CPU:
+    default:
+        return "CPU";
+    }
+}
+
 static ocr::TextSystemConfig make_config( const OcrConfig *cfg ) {
     ocr::TextSystemConfig ts_cfg;
+    const ocr::DeviceType device = to_device_type( cfg->device_type );
 
     // Detection
     ts_cfg.det_cfg.model_path = cfg->det_model_path ? cfg->det_model_path : "";
-    ts_cfg.det_cfg.use_gpu = cfg->use_gpu != 0;
-    ts_cfg.det_cfg.gpu_id = cfg->gpu_id;
+    ts_cfg.det_cfg.device_type = device;
+    ts_cfg.det_cfg.device_id = cfg->device_id;
     ts_cfg.det_cfg.det_limit_side_len = cfg->det_limit_side_len > 0 ? cfg->det_limit_side_len : 960.0f;
     ts_cfg.det_cfg.det_limit_type = cfg->det_limit_type ? cfg->det_limit_type : "max";
     ts_cfg.det_cfg.det_db_thresh = cfg->det_db_thresh;
@@ -172,8 +197,8 @@ static ocr::TextSystemConfig make_config( const OcrConfig *cfg ) {
     ts_cfg.rec_cfg.model_path = cfg->rec_model_path ? cfg->rec_model_path : "";
     ts_cfg.rec_cfg.char_dict_path = cfg->rec_char_dict_path ? cfg->rec_char_dict_path : "";
     ts_cfg.rec_cfg.use_space_char = cfg->use_space_char != 0;
-    ts_cfg.rec_cfg.use_gpu = cfg->use_gpu != 0;
-    ts_cfg.rec_cfg.gpu_id = cfg->gpu_id;
+    ts_cfg.rec_cfg.device_type = device;
+    ts_cfg.rec_cfg.device_id = cfg->device_id;
     ts_cfg.rec_cfg.rec_batch_num = cfg->rec_batch_num > 0 ? cfg->rec_batch_num : 6;
     ts_cfg.rec_cfg.rec_image_c = cfg->rec_image_c > 0 ? cfg->rec_image_c : 3;
     ts_cfg.rec_cfg.rec_image_h = cfg->rec_image_h > 0 ? cfg->rec_image_h : 48;
@@ -188,15 +213,15 @@ static ocr::TextSystemConfig make_config( const OcrConfig *cfg ) {
         if ( cfg->cls_model_type == CLS_MODEL_ORIENTATION ) {
             ts_cfg.use_rapid_orientation = true;
             ts_cfg.orientation_cfg.model_path = cfg->cls_model_path;
-            ts_cfg.orientation_cfg.use_gpu = cfg->use_gpu != 0;
-            ts_cfg.orientation_cfg.gpu_id = cfg->gpu_id;
+            ts_cfg.orientation_cfg.device_type = device;
+            ts_cfg.orientation_cfg.device_id = cfg->device_id;
             ts_cfg.orientation_cfg.batch_num = cfg->cls_batch_num > 0 ? cfg->cls_batch_num : 6;
             ts_cfg.orientation_cfg.cls_thresh = cfg->cls_thresh > 0 ? cfg->cls_thresh : 0.9f;
         } else if ( cfg->cls_model_type == CLS_MODEL_ANGLE ) {
             ts_cfg.use_angle_cls = true;
             ts_cfg.cls_cfg.model_path = cfg->cls_model_path;
-            ts_cfg.cls_cfg.use_gpu = cfg->use_gpu != 0;
-            ts_cfg.cls_cfg.gpu_id = cfg->gpu_id;
+            ts_cfg.cls_cfg.device_type = device;
+            ts_cfg.cls_cfg.device_id = cfg->device_id;
             ts_cfg.cls_cfg.cls_batch_num = cfg->cls_batch_num > 0 ? cfg->cls_batch_num : 6;
             ts_cfg.cls_cfg.cls_image_c = cfg->cls_image_c > 0 ? cfg->cls_image_c : 3;
             ts_cfg.cls_cfg.cls_image_h = cfg->cls_image_h > 0 ? cfg->cls_image_h : 48;
@@ -221,10 +246,10 @@ OCR_API OcrHandle *ocr_create( const OcrConfig *config ) {
         return nullptr;
     }
 
-    OCR_LOG_INFO( "ocr", "ocr_create: det=%s rec=%s dict=%s cls=%s gpu=%d",
+    OCR_LOG_INFO( "ocr", "ocr_create: det=%s rec=%s dict=%s cls=%s device=%s id=%d",
                   config->det_model_path, config->rec_model_path, config->rec_char_dict_path,
                   config->cls_model_path ? config->cls_model_path : "(null)",
-                  config->use_gpu ? config->gpu_id : -1 );
+                  device_type_name( config->device_type ), config->device_id );
 
     try {
         auto cfg = make_config( config );
@@ -384,16 +409,16 @@ OCR_API PlateHandle *plate_create( const PlateConfig *config ) {
         return nullptr;
     }
 
-    OCR_LOG_INFO( "plate", "plate_create: det=%s rec=%s gpu=%d",
+    OCR_LOG_INFO( "plate", "plate_create: det=%s rec=%s device=%s id=%d",
                   config->detect_model_path, config->rec_model_path,
-                  config->use_gpu ? config->gpu_id : -1 );
+                  device_type_name( config->device_type ), config->device_id );
 
     try {
         ocr::LicensePlateRecognizer::Config cfg;
         cfg.detect_model_path = config->detect_model_path;
         cfg.rec_model_path = config->rec_model_path;
-        cfg.use_gpu = config->use_gpu != 0;
-        cfg.gpu_id = config->gpu_id;
+        cfg.device_type = to_device_type( config->device_type );
+        cfg.device_id = config->device_id;
         cfg.min_score = config->min_score > 0 ? config->min_score : 0.4f;
         cfg.iou_thresh = config->iou_thresh > 0 ? config->iou_thresh : 0.5f;
 
@@ -539,16 +564,16 @@ OCR_API TableHandle *table_create( const TableConfig *config ) {
         return nullptr;
     }
 
-    OCR_LOG_INFO( "table", "table_create: model=%s type=%d gpu=%d",
+    OCR_LOG_INFO( "table", "table_create: model=%s type=%d device=%s id=%d",
                   config->model_path, config->model_type,
-                  config->use_gpu ? config->gpu_id : -1 );
+                  device_type_name( config->device_type ), config->device_id );
 
     try {
         ocr::TableRecognizer::Config cfg;
         cfg.model_path = config->model_path;
         cfg.model_type = to_table_model_type( config->model_type );
-        cfg.use_gpu = config->use_gpu != 0;
-        cfg.gpu_id = config->gpu_id;
+        cfg.device_type = to_device_type( config->device_type );
+        cfg.device_id = config->device_id;
         if ( config->cls_model_path )
             cfg.cls_model_path = config->cls_model_path;
         if ( config->unet_model_path )
@@ -733,16 +758,16 @@ OCR_API DocLayoutYOLOHandle *doclayout_yolo_create( const DocLayoutYOLOConfig *c
         return nullptr;
     }
 
-    OCR_LOG_INFO( "layout", "doclayout_yolo_create: model=%s type=%d gpu=%d",
+    OCR_LOG_INFO( "layout", "doclayout_yolo_create: model=%s type=%d device=%s id=%d",
                   config->model_path, config->model_type,
-                  config->use_gpu ? config->gpu_id : -1 );
+                  device_type_name( config->device_type ), config->device_id );
 
     try {
         ocr::DocLayoutYOLOAnalyzer::Config cfg;
         cfg.model_path = config->model_path;
         cfg.model_type = to_doclayout_yolo_model_type( config->model_type );
-        cfg.use_gpu = config->use_gpu != 0;
-        cfg.gpu_id = config->gpu_id;
+        cfg.device_type = to_device_type( config->device_type );
+        cfg.device_id = config->device_id;
         if ( config->conf_thresh > 0 ) {
             cfg.conf_thresh = config->conf_thresh;
         } else {
@@ -932,4 +957,75 @@ OCR_API int image_show_rects_file( const char *image_path,
     }
     return image_show_impl( img, rects, rect_count, win_name,
                             color_b, color_g, color_r, thickness, wait_ms );
+}
+
+/* ===== Image Crop API ===== */
+
+/* 写入图片文件。Windows 下 OpenCV 的 imwrite 只接受 ANSI 窄路径，
+   路径含非 ASCII 字符时按 UTF-8 解释，先编码为内存数据再用宽字符方式写入，
+   以支持中文路径。 */
+static bool write_image_file( const std::string &path, const cv::Mat &img ) {
+    if ( img.empty() )
+        return false;
+
+    std::string ext = ".png";
+    size_t dot = path.find_last_of( '.' );
+    if ( dot != std::string::npos && dot + 1 < path.size() )
+        ext = path.substr( dot );
+
+    std::vector<unsigned char> buf;
+    if ( !cv::imencode( ext, img, buf ) || buf.empty() )
+        return false;
+
+#ifdef _WIN32
+    std::wstring wpath = utf8_to_wide( path );
+    if ( wpath.empty() )
+        return false;
+    FILE *fp = nullptr;
+    if ( _wfopen_s( &fp, wpath.c_str(), L"wb" ) != 0 || !fp )
+        return false;
+    size_t written = fwrite( buf.data(), 1, buf.size(), fp );
+    fclose( fp );
+    return written == buf.size();
+#else
+    FILE *fp = fopen( path.c_str(), "wb" );
+    if ( !fp )
+        return false;
+    size_t written = fwrite( buf.data(), 1, buf.size(), fp );
+    fclose( fp );
+    return written == buf.size();
+#endif
+}
+
+OCR_API int ocr_crop_image_file( const char *image_path,
+                                 int x1, int y1, int x2, int y2,
+                                 const char *out_path ) {
+    g_error.clear();
+    if ( !image_path ) {
+        set_error( "image_path is NULL" );
+        return -1;
+    }
+    if ( !out_path ) {
+        set_error( "out_path is NULL" );
+        return -1;
+    }
+
+    cv::Mat img = read_image_file( image_path );
+    if ( img.empty() ) {
+        set_error( std::string( "failed to read image: " ) + image_path );
+        return -1;
+    }
+
+    cv::Mat cropped = crop_image( img, x1, y1, x2, y2 );
+    if ( cropped.empty() ) {
+        set_error( "crop region is empty" );
+        return -1;
+    }
+
+    if ( !write_image_file( out_path, cropped ) ) {
+        set_error( std::string( "failed to write image: " ) + out_path );
+        return -1;
+    }
+
+    return 0;
 }

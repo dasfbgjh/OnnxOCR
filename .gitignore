@@ -20,5 +20,4 @@ CMakeUserPresets.json
 /OnnxOCR-main
 /build
 /models/**/*.onnx
-/core/3rdparty/onnxruntime-1.21.0
-/core/3rdparty/opencv-static
+/core/3rdparty/onnxruntime

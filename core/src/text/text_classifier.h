@@ -16,8 +16,8 @@ class TextClassifier {
 public:
     struct Config {
         std::string model_path;
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
         int cls_batch_num = 6;
         int cls_image_c = 3;
         int cls_image_h = 48;

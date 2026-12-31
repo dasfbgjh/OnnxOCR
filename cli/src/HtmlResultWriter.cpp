@@ -17,6 +17,25 @@ static std::string escapeHtml( const std::string &s ) {
     return out;
 }
 
+// 将文件路径编码为可安全放入 HTML src 属性的 URL（保留路径分隔符）
+static std::string urlEncodePath( const std::string &s ) {
+    static const char hex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve( s.size() );
+    for ( unsigned char c : s ) {
+        if ( ( c >= 'A' && c <= 'Z' ) || ( c >= 'a' && c <= 'z' ) ||
+             ( c >= '0' && c <= '9' ) || c == '-' || c == '_' || c == '.' ||
+             c == '~' || c == '/' ) {
+            out += static_cast<char>( c );
+        } else {
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 0x0F];
+        }
+    }
+    return out;
+}
+
 std::string buildHtmlResult( const std::vector<HtmlResultItem> &results ) {
     std::ostringstream html;
 
@@ -35,6 +54,7 @@ std::string buildHtmlResult( const std::vector<HtmlResultItem> &results ) {
     html << "table { border-collapse: collapse; width: 100%; margin: 0.5rem 0; font-size: 0.8125rem; }\n";
     html << "td, th { border: 1px solid #ddd; padding: 0.25rem 0.5rem; text-align: left; }\n";
     html << ".figure-block { color: #888; font-style: italic; margin: 0.5rem 0; }\n";
+    html << ".figure-block img { display: block; max-width: 100%; border: 1px solid #eee; }\n";
     html << ".plate-block { font-size: 0.9375rem; font-weight: 600; letter-spacing: 0.05em; margin: 0.375rem 0; padding: 0.5rem 0.75rem; background: #f5f5f5; border: 1px solid #ddd; border-radius: 4px; }\n";
     html << ".stats { font-size: 0.75rem; color: #888; margin-top: 0.25rem; }\n";
     html << ".error-block { color: #b91c1c; font-size: 0.8125rem; margin: 0.25rem 0; }\n";
@@ -72,7 +92,13 @@ std::string buildHtmlResult( const std::vector<HtmlResultItem> &results ) {
                     if ( type == "title" ) {
                         html << "<div class=\"title-block\">" << escapeHtml( block.value( "text", "" ) ) << "</div>\n";
                     } else if ( type == "figure" ) {
-                        html << "<div class=\"figure-block\">[图片区域]</div>\n";
+                        std::string image = block.value( "image", "" );
+                        if ( !image.empty() ) {
+                            html << "<div class=\"figure-block\"><img src=\""
+                                 << urlEncodePath( image ) << "\" alt=\"图片区域\"></div>\n";
+                        } else {
+                            html << "<div class=\"figure-block\">[图片区域]</div>\n";
+                        }
                     } else if ( type == "table" && block.contains( "table" ) && block["table"].contains( "rows" ) ) {
                         html << "<table>\n";
                         for ( const auto &row : block["table"]["rows"] ) {

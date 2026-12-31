@@ -7,9 +7,13 @@ project(OnnxOCR
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# MSVC: 使用UTF-8源码和执行字符集，避免C4819警告
 if(MSVC)
-    add_compile_options(/utf-8)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
+else()
+    add_compile_options(
+        $<$<COMPILE_LANGUAGE:C,CXX>:-finput-charset=UTF-8>
+        $<$<COMPILE_LANGUAGE:C,CXX>:-fexec-charset=UTF-8>
+    )
 endif()
 
 macro(set_output_directory target)

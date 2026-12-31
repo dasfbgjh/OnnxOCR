@@ -28,8 +28,8 @@ DocLayoutYOLOAnalyzer::DocLayoutYOLOAnalyzer(const Config& cfg)
         la_cfg.model_type = (cfg.model_type == DocLayoutYOLOModelType::PP_LAYOUT_PUBLAYNET)
                                 ? LayoutModelType::PP_LAYOUT_PUBLAYNET
                                 : LayoutModelType::PP_LAYOUT_CDLA;
-        la_cfg.use_gpu = cfg.use_gpu;
-        la_cfg.gpu_id = cfg.gpu_id;
+        la_cfg.device_type = cfg.device_type;
+        la_cfg.device_id = cfg.device_id;
         la_cfg.conf_thresh = cfg.conf_thresh;
         la_cfg.iou_thresh = cfg.iou_thresh;
         layout_analyzer_ = std::make_unique<LayoutAnalyzer>(la_cfg);
@@ -42,8 +42,8 @@ DocLayoutYOLOAnalyzer::DocLayoutYOLOAnalyzer(const Config& cfg)
         use_letterbox_ = true;
         DocLayoutAnalyzer::Config dl_cfg;
         dl_cfg.model_path = cfg.model_path;
-        dl_cfg.use_gpu = cfg.use_gpu;
-        dl_cfg.gpu_id = cfg.gpu_id;
+        dl_cfg.device_type = cfg.device_type;
+        dl_cfg.device_id = cfg.device_id;
         dl_cfg.conf_thresh = cfg.conf_thresh;
         dl_cfg.iou_thresh = cfg.iou_thresh;
         doc_layout_analyzer_ = std::make_unique<DocLayoutAnalyzer>(dl_cfg);
@@ -74,7 +74,7 @@ DocLayoutYOLOAnalyzer::DocLayoutYOLOAnalyzer(const Config& cfg)
         break;
     }
 
-    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
+    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.device_type, cfg.device_id);
 
     auto meta = session_->get_metadata();
     auto it = meta.find("character");

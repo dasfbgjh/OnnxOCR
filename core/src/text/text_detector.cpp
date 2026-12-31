@@ -13,7 +13,7 @@ TextDetector::TextDetector(const Config& cfg) {
                   cfg.det_db_thresh, cfg.det_db_box_thresh, cfg.det_db_unclip_ratio,
                   cfg.use_dilation ? 1 : 0, cfg.det_db_score_mode.c_str(), cfg.det_box_type.c_str() );
 
-    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
+    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.device_type, cfg.device_id);
 
     pre_cfg_.limit_side_len = cfg.det_limit_side_len;
     pre_cfg_.limit_type = cfg.det_limit_type;

@@ -29,6 +29,13 @@ typedef struct {
     int y2;
 } RectBox;
 
+/* 推理设备类型。 */
+typedef enum {
+    OCR_DEVICE_CPU = 0,       /* CPU（默认，始终可用） */
+    OCR_DEVICE_GPU = 1,       /* NVIDIA GPU，CUDA 执行提供器（需 onnxruntime_providers_cuda.dll） */
+    OCR_DEVICE_DIRECTML = 2,  /* DirectML 执行提供器（Windows，需 DirectML.dll，支持任意 DX12 显卡） */
+} OcrDeviceType;
+
 /* 获取最后的错误信息（线程局部）。无错误时返回NULL。 */
 OCR_API const char *ocr_last_error();
 
@@ -98,8 +105,8 @@ typedef struct {
     const char *cls_model_path;     /* 方向分类ONNX模型路径（NULL = 禁用） */
     int cls_model_type;             /* ClsModelType枚举值，默认CLS_MODEL_NONE */
 
-    int use_gpu; /* 0 = CPU，1 = CUDA */
-    int gpu_id;  /* GPU设备ID */
+    int device_type; /* OcrDeviceType枚举值：OCR_DEVICE_CPU/OCR_DEVICE_GPU/OCR_DEVICE_DIRECTML，默认OCR_DEVICE_CPU */
+    int device_id;   /* 设备ID：CUDA为显卡编号，DirectML为适配器序号，默认0 */
 
     /* 检测参数 */
     float det_limit_side_len;      /* 输入图像缩放限制边长，默认960。图像最长边缩放到此值，控制检测精度与速度 */
@@ -182,8 +189,8 @@ typedef struct {
 typedef struct {
     const char *detect_model_path; /* car_plate_detect.onnx（必填） */
     const char *rec_model_path;    /* plate_rec.onnx（必填） */
-    int use_gpu;                   /* 0 = CPU，1 = CUDA */
-    int gpu_id;                    /* GPU设备ID */
+    int device_type;               /* OcrDeviceType枚举值，默认OCR_DEVICE_CPU */
+    int device_id;                 /* 设备ID，默认0 */
     float min_score;               /* 置信度阈值，默认0.4，值越低→保留更多框（召回率高但可能有误检）；值越高→只保留高置信度框（精度高但可能漏检） */
     float iou_thresh;              /* IOU阈值，默认0.5 值越低→对重叠更敏感，更容易抑制重叠框（减少重复检测）；值越高→允许更多重叠框共存（可能产生重复检测）*/
 } PlateConfig;
@@ -245,8 +252,8 @@ typedef struct {
     int model_type;              /* TableModelType枚举值 */
     const char *unet_model_path; /* UNet模型路径（仅UNET_SLANET_PLUS模式使用） */
     const char *cls_model_path;  /* 表格分类器模型路径（仅UNET_SLANET_PLUS模式使用） */
-    int use_gpu;                 /* 0 = CPU，1 = CUDA */
-    int gpu_id;                  /* GPU设备ID */
+    int device_type;             /* OcrDeviceType枚举值，默认OCR_DEVICE_CPU */
+    int device_id;               /* 设备ID，默认0 */
 } TableConfig;
 
 /* 表格识别器实例的不透明句柄。 */
@@ -340,8 +347,8 @@ typedef enum {
 typedef struct {
     const char *model_path;
     int model_type; /* DocLayoutYOLOModelType枚举值 */
-    int use_gpu;
-    int gpu_id;
+    int device_type; /* OcrDeviceType枚举值，默认OCR_DEVICE_CPU */
+    int device_id;   /* 设备ID，默认0 */
     float conf_thresh; /* pp_doclayoutv2/YOLOv8默认0.5，DocLayout YOLO默认0.2 */
     float iou_thresh;  /* 默认0.5 */
 } DocLayoutYOLOConfig;
@@ -370,6 +377,17 @@ OCR_API int doclayout_yolo_run_file( DocLayoutYOLOHandle *handle,
 
 /* 释放版面结果列表。 */
 OCR_API void doc_layout_free_results( DocLayoutItemList *results );
+
+/* ===================== 图像裁剪辅助API ===================== */
+
+/* 裁剪图像文件中的指定矩形区域并保存为图片文件。
+   image_path: 源图像文件路径（UTF-8）。
+   x1/y1/x2/y2: 裁剪矩形区域（像素坐标），越界部分自动裁剪到图像范围内。
+   out_path: 输出图像文件路径（UTF-8），扩展名决定编码格式（如 .png/.jpg）。
+   返回0表示成功，非0表示错误（可通过ocr_last_error()获取错误信息）。 */
+OCR_API int ocr_crop_image_file( const char *image_path,
+                                 int x1, int y1, int x2, int y2,
+                                 const char *out_path );
 
 /* ===================== 图像显示辅助API ===================== */
 

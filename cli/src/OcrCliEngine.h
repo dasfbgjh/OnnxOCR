@@ -46,6 +46,8 @@ struct OcrCliPlateModelInfo {
 };
 
 struct OcrCliRunParam {
+    int deviceType = 0;
+    int deviceId = 0;
     int maxSideLen = 960;
     std::string limitType = "max";
     float boxScoreThresh = 0.3f;
@@ -84,6 +86,11 @@ public:
     bool detect( const std::string &imgPath, const std::string &mode,
                  json &out, std::string &err );
 
+    /* 裁剪原图中的指定矩形区域并保存为图片文件（用于图片块导出） */
+    bool cropImageRegion( const std::string &imgPath,
+                          int x1, int y1, int x2, int y2,
+                          const std::string &outPath, std::string &err );
+
     const std::vector<OcrCliModelInfo> &getTextModels() const { return m_textModels; }
     const std::vector<OcrCliClsModelInfo> &getClsModels() const { return m_clsModels; }
     const std::vector<OcrCliLayoutModelInfo> &getLayoutModels() const { return m_layoutModels; }
@@ -99,7 +106,7 @@ public:
 
 private:
     std::string m_exeDir;
-    std::string m_ocrDir;
+    std::string m_modelRoot;
     std::vector<OcrCliModelInfo> m_textModels;
     std::vector<OcrCliClsModelInfo> m_clsModels;
     std::vector<OcrCliLayoutModelInfo> m_layoutModels;

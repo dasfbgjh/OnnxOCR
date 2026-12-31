@@ -14,7 +14,7 @@ YOLOv8LayoutAnalyzer::YOLOv8LayoutAnalyzer(const Config& cfg)
 
     OCR_LOG_INFO( "layout", "YOLOv8LayoutAnalyzer: conf_thresh=%.2f iou_thresh=%.2f", cfg.conf_thresh, cfg.iou_thresh );
 
-    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
+    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.device_type, cfg.device_id);
 
     auto meta = session_->get_metadata();
     auto it = meta.find("character");

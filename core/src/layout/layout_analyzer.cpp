@@ -18,7 +18,7 @@ LayoutAnalyzer::LayoutAnalyzer(const Config& cfg)
 
     OCR_LOG_INFO( "layout", "LayoutAnalyzer: conf_thresh=%.2f iou_thresh=%.2f", cfg.conf_thresh, cfg.iou_thresh );
 
-    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
+    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.device_type, cfg.device_id);
 
     /* Load labels from model metadata ("character" key, newline-separated). */
     auto meta = session_->get_metadata();

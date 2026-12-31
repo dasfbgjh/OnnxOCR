@@ -17,5 +17,12 @@ target_include_directories(ocr-cli PRIVATE
 target_compile_definitions(ocr-cli PRIVATE
     -DOCR_VERSION="${OnnxOCR_VERSION}"
 )
+
+if(MSVC)
+    target_compile_options(ocr-cli PRIVATE /MT)
+else()
+    target_link_options(ocr-cli PRIVATE -static-libstdc++ -static-libgcc -static)
+endif()
+
 target_link_libraries(ocr-cli PRIVATE OnnxOCR)
 set_output_directory(ocr-cli)

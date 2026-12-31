@@ -14,7 +14,7 @@ TableClassifier::TableClassifier( const Config &cfg )
 
     OCR_LOG_INFO( "table", "TableClassifier: cls_type=%d", static_cast<int>( cfg.cls_type ) );
 
-    session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.use_gpu, cfg.gpu_id );
+    session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.device_type, cfg.device_id );
 
     try {
         std::vector<int64_t> warmup_shape = { 1, 3, INP_H, INP_W };

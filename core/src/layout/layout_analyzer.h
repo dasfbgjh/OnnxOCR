@@ -36,8 +36,8 @@ public:
     struct Config {
         std::string model_path;             /* layout ONNX model path */
         LayoutModelType model_type = LayoutModelType::PP_LAYOUT_CDLA;
-        bool   use_gpu = false;
-        int    gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int    device_id = 0;
         float  conf_thresh = 0.5f;
         float  iou_thresh = 0.5f;
     };

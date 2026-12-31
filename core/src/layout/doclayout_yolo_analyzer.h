@@ -42,8 +42,8 @@ public:
     struct Config {
         std::string model_path;
         DocLayoutYOLOModelType model_type = DocLayoutYOLOModelType::DOCSTRUCTBENCH;
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
         float conf_thresh = 0.2f;
         float iou_thresh = 0.5f;
     };

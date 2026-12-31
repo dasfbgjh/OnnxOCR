@@ -17,7 +17,7 @@ TextClassifier::TextClassifier( const Config &cfg )
     OCR_LOG_INFO( "cls", "TextClassifier: batch=%d input=%dx%dx%d thresh=%.2f",
                   cfg.cls_batch_num, cfg.cls_image_c, cfg.cls_image_h, cfg.cls_image_w, cfg.cls_thresh );
 
-    session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.use_gpu, cfg.gpu_id );
+    session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.device_type, cfg.device_id );
 
     // Warm-up
     std::vector<int64_t> warmup_shape = { 1, img_c_, img_h_, img_w_ };

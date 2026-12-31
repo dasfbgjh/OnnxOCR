@@ -19,7 +19,7 @@ TextRecognizer::TextRecognizer(const Config& cfg)
                   cfg.rec_batch_num, cfg.rec_image_c, cfg.rec_image_h, cfg.rec_image_w,
                   cfg.char_dict_path.c_str(), cfg.drop_score );
 
-    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
+    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.device_type, cfg.device_id);
     postprocess_ = std::make_unique<CTCLabelDecode>(cfg.char_dict_path, cfg.use_space_char);
 
     // Warm-up

@@ -17,7 +17,7 @@
 - **纯 C 导出接口**：可在 C/C++、C#、Python ctypes、Java JNI 等环境调用
 - **动态加载支持**：内置 `ocr::OcrLoader` 类，运行时加载库无需导入库
 - **RAII 资源管理**：`OcrHandleGuard`/`OcrResultGuard`/`PlateHandleGuard`/`TableHandleGuard`/`DocLayoutYOLOHandleGuard` 等守卫类自动释放资源
-- **GPU 加速**：可选 CUDA 后端（所有模块均支持）
+- **GPU 加速**：可选 CUDA / DirectML 后端（所有模块均支持）
 - **PaddleOCR 兼容**：支持 PPOCRv4 / PPOCRv5 模型
 - **多版面分析引擎**：PP-Structure / pp_doclayoutv2 / YOLOv8 / DocLayout YOLO（统一接口）
 - **多表格识别引擎**：SLANet+（无线表格）/ UNet（有线表格）/ 自动分类模式
@@ -93,7 +93,7 @@ cmake --build build --parallel
 | Linux   | `build/bin/libOnnxOCR.so` |
 | macOS   | `build/bin/libOnnxOCR.dylib` |
 
-同时会构建命令行工具 `ocr-cli`，Windows 下输出到 `build/bin/Release/ocr-cli.exe`，并自动把 `OnnxOCR.dll`、`onnxruntime.dll` 拷贝到同目录，可直接运行。
+同时会构建命令行工具 `ocr-cli`，Windows 下输出到 `build/bin/Release/ocr-cli.exe`，并自动把 `OnnxOCR.dll`、`onnxruntime.dll` 拷贝到同目录，可直接运行。若需 CUDA 推理，额外把 `3rdparty/onnxruntime-1.24.26/windows-x64/lib/onnxruntime_providers_cuda.dll` 拷贝到 exe 同目录（或用 `-DONNXRUNTIME_COPY_CUDA_PROVIDER=ON` 让构建自动拷贝）；若需 DirectML 推理，把 `DirectML.dll`（及 `dxcompiler.dll`）拷贝到 exe 同目录。
 
 ## 命令行工具 ocr-cli
 
@@ -116,10 +116,10 @@ ocr-cli [选项] <图片或目录> [图片或目录] ...
 | `-h,--help` | 显示帮助信息 |
 | `-V,--version` | 显示版本号（与核心库版本一致） |
 | `-c,--config` | 配置文件路径（默认 `<exe目录>/ocr.json`） |
-| `--ocr-dir` | 模型根目录（覆盖配置文件中的 `ocrDir`） |
-| `--model` | 文本识别模型 ID（`models/text` 下的子目录名，如 `paddle-server-v5`） |
+| `--model-root` | 模型根目录（覆盖配置文件中的 `modelRoot`） |
+| `--text-model` | 文本识别模型 ID（`models/text` 下的子目录名，如 `paddle-server-v5`） |
 | `--cls-model` | 角度/方向检测模型 ID（`models/text_cls` 下的相对路径，如 `angle/paddle-v5.onnx`、`orientation/rapid.onnx`） |
-| `--layout` | 版面分析模型 ID（`models/layout` 下的相对路径，如 `pp_layout_cdla/layout_cdla.onnx`） |
+| `--layout-model` | 版面分析模型 ID（`models/layout` 下的相对路径，如 `pp_layout_cdla/layout_cdla.onnx`） |
 | `--mode` | 识别模式：`doc`（文档，默认）/ `table`（表格）/ `plate`（车牌） |
 | `--table-algo` | 表格算法：`wireless`（默认）/ `wired` / `combined` |
 | `--table-model` | 表格模型 ID（`models/table` 下的相对路径，如 `slanet_plus/slanet-plus.onnx`） |
@@ -127,6 +127,8 @@ ocr-cli [选项] <图片或目录> [图片或目录] ...
 | `--table-wired-model` | 有线表格模型 ID（combined 模式） |
 | `--table-cls-model` | 表格分类模型文件路径（combined 模式） |
 | `--plate-model` | 车牌模型 ID |
+| `--device` | 推理设备：`cpu`（默认）/ `gpu`（NVIDIA CUDA）/ `directml`（DirectML，仅 Windows） |
+| `--device-id` | 设备 ID：CUDA 为显卡编号，DirectML 为适配器序号，默认 `0` |
 | `-o,--output` | 输出 HTML 文件路径（默认 `ocr_results.html`） |
 | `--json` | 同时输出 JSON 结果文件 |
 | `-v,--verbose` | 打开引擎调试日志（等价于 `OCR_LOG_DEBUG`，默认 `OCR_LOG_WARN`） |
@@ -172,10 +174,17 @@ ocr-cli --mode table --table-algo combined \
 ocr-cli --mode plate car.jpg
 ```
 
-指定模型与模型目录（模型目录默认为 `<exe目录>/models`，可用 `--ocr-dir` 指向其他位置）：
+使用 GPU 加速（CUDA 需将 `onnxruntime_providers_cuda.dll` 放到 exe 同目录；DirectML 需 `DirectML.dll`）：
 
 ```bash
-ocr-cli --ocr-dir D:/models --model paddle-server-v5 --cls-model angle/paddle-v5.onnx test.jpg
+ocr-cli --device gpu --device-id 0 test.jpg
+ocr-cli --device directml --device-id 0 test.jpg
+```
+
+指定模型与模型目录（模型目录默认为 `<exe目录>/models`，可用 `--model-root` 指向其他位置）：
+
+```bash
+ocr-cli --model-root D:/models --text-model paddle-server-v5 --cls-model angle/paddle-v5.onnx test.jpg
 ```
 
 ### 配置文件 ocr.json
@@ -184,10 +193,10 @@ CLI 启动时读取 `<exe目录>/ocr.json`；文件不存在或格式错误时�
 
 | 字段 | 说明 | 默认值 |
 |------|------|--------|
-| `ocrDir` | 模型根目录 | 自动探测 |
-| `model` | 文本识别模型 ID | 空（自动选第一个） |
+| `modelRoot` | 模型根目录 | 自动探测 |
+| `textModel` | 文本识别模型 ID | 空（自动选第一个） |
 | `clsModel` | 角度/方向模型 ID（`angle/*.onnx` 为 2 类角度，`orientation/*.onnx` 为 4 类方向） | 空（自动选第一个） |
-| `layout` | 版面分析模型 ID | 空（doc 模式自动选第一个） |
+| `layoutModel` | 版面分析模型 ID | 空（doc 模式自动选第一个） |
 | `plateModel` | 车牌模型 ID | 空（自动选第一个） |
 | `mode` | 识别模式 | `doc` |
 | `tableAlgo` | 表格算法 | `wireless` |
@@ -403,7 +412,7 @@ int main() {
     // ... 配置省略 ...
     OcrHandle* handle = ocr_create(&config);
     // 创建时会输出 INFO 级别日志：
-    //   [INFO][ocr] ocr_create: det=... rec=... dict=... cls=... gpu=0
+    //   [INFO][ocr] ocr_create: det=... rec=... dict=... cls=... device=CPU id=0
 
     OcrResultList results = {};
     ocr_run_file(handle, "test.jpg", -1,-1,-1,-1, &results);
@@ -481,8 +490,8 @@ loader.set_log_callback(my_log_callback);
 | `rec_char_dict_path` | string | — | 字符字典路径（必填） |
 | `cls_model_path` | string | NULL | 方向分类模型路径（NULL 禁用） |
 | `cls_model_type` | int | 0 | `ClsModelType`枚举值：0=`CLS_MODEL_NONE`（禁用），1=`CLS_MODEL_ANGLE`（2类角度 0°/180°），2=`CLS_MODEL_ORIENTATION`（4类方向 0°/90°/180°/270°） |
-| `use_gpu` | int | 0 | 0=CPU, 1=CUDA |
-| `gpu_id` | int | 0 | GPU 设备号 |
+| `device_type` | int | 0 | `OcrDeviceType`枚举值：0=`OCR_DEVICE_CPU`（CPU），1=`OCR_DEVICE_GPU`（NVIDIA GPU / CUDA），2=`OCR_DEVICE_DIRECTML`（DirectML，仅 Windows） |
+| `device_id` | int | 0 | 设备ID：CUDA 为显卡编号，DirectML 为适配器序号 |
 | `det_limit_side_len` | float | 960 | 检测图像长边限制 |
 | `det_limit_type` | string | "max" | "max" 或 "min" |
 | `det_db_thresh` | float | 0.3 | DB 二值化阈值 |

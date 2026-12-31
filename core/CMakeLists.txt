@@ -3,12 +3,11 @@ project(OnnxOCRCore
     LANGUAGES CXX
 )
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/onnxruntime-1.21.0/OnnxRuntimeWrapper.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/opencv-static/OpenCVWrapperConfig.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/onnxruntime/OnnxRuntimeWrapper.cmake)
 
 # --- OpenCV setup ---
-set(OpenCV_STATIC ON)
-include(${OpenCV_DIR}/OpenCVConfig.cmake)
+# 直接以 3rdparty/opencv 源码工程构建静态 OpenCV，并导出聚合目标 cv_all
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/opencv)
 
 # --- ONNX Runtime setup ---
 include(${OnnxRuntime_DIR}/OnnxRuntimeConfig.cmake)
@@ -38,7 +37,7 @@ add_library(OnnxOCR SHARED
 
 target_include_directories(OnnxOCR
     PRIVATE
-    ${OnnxRuntime_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS}
+    ${OnnxRuntime_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common
     ${CMAKE_CURRENT_SOURCE_DIR}/src/text
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plate
@@ -59,7 +58,7 @@ target_compile_definitions(OnnxOCR PRIVATE
 target_link_libraries(OnnxOCR
     PRIVATE
     ${OnnxRuntime_LIBS}
-    ${OpenCV_LIBS}
+    cv_all
 )
 
 if(WIN32)
@@ -84,6 +83,7 @@ if(WIN32)
 
     set_target_properties(OnnxOCR PROPERTIES
         OUTPUT_NAME "OnnxOCR"
+        PREFIX ""
         SUFFIX ".dll"
     )
 else()

@@ -13,8 +13,8 @@ class RapidOrientationClassifier {
 public:
     struct Config {
         std::string model_path;
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
         int batch_num = 6;
         float cls_thresh = 0.9f;
     };

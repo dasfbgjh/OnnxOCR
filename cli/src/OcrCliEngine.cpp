@@ -188,8 +188,8 @@ struct OcrCliEngine::Impl {
             cfg.cls_model_path = nullptr;
             cfg.cls_model_type = CLS_MODEL_NONE;
         }
-        cfg.use_gpu = 0;
-        cfg.gpu_id = 0;
+        cfg.device_type = param.deviceType;
+        cfg.device_id = param.deviceId;
 
         cfg.det_limit_side_len = static_cast<float>( param.maxSideLen > 0 ? param.maxSideLen : 960 );
         cfg.det_limit_type = !param.limitType.empty() ? param.limitType.c_str() : "max";
@@ -233,7 +233,7 @@ struct OcrCliEngine::Impl {
     }
 
     void initLayoutInternal( const std::string &layoutId, const std::vector<OcrCliLayoutModelInfo> &layoutModels,
-                             std::string &err ) {
+                             const OcrCliRunParam &param, std::string &err ) {
         if ( layoutHandle )
             return;
         const OcrCliLayoutModelInfo *info = nullptr;
@@ -251,8 +251,8 @@ struct OcrCliEngine::Impl {
         DocLayoutYOLOConfig cfg = {};
         cfg.model_path = info->modelPath.c_str();
         cfg.model_type = info->modelType;
-        cfg.use_gpu = 0;
-        cfg.gpu_id = 0;
+        cfg.device_type = param.deviceType;
+        cfg.device_id = param.deviceId;
         cfg.conf_thresh = 0.5f;
         cfg.iou_thresh = 0.5f;
 
@@ -273,6 +273,7 @@ struct OcrCliEngine::Impl {
                             const std::string &tableWiredModelId,
                             const std::vector<OcrCliTableModelInfo> &tableModels,
                             const std::vector<std::string> &tableClsModels,
+                            const OcrCliRunParam &param,
                             std::string &err ) {
         if ( tableHandle )
             return;
@@ -321,8 +322,8 @@ struct OcrCliEngine::Impl {
             cfg.unet_model_path = nullptr;
         }
 
-        cfg.use_gpu = 0;
-        cfg.gpu_id = 0;
+        cfg.device_type = param.deviceType;
+        cfg.device_id = param.deviceId;
 
         tableHandle = loader->table_create( &cfg );
         if ( !tableHandle ) {
@@ -341,6 +342,7 @@ struct OcrCliEngine::Impl {
 
     void initPlateInternal( const std::string &plateModelId,
                             const std::vector<OcrCliPlateModelInfo> &plateModels,
+                            const OcrCliRunParam &param,
                             std::string &err ) {
         if ( plateHandle )
             return;
@@ -359,8 +361,8 @@ struct OcrCliEngine::Impl {
         PlateConfig cfg = {};
         cfg.detect_model_path = info->detPath.c_str();
         cfg.rec_model_path = info->recPath.c_str();
-        cfg.use_gpu = 0;
-        cfg.gpu_id = 0;
+        cfg.device_type = param.deviceType;
+        cfg.device_id = param.deviceId;
         cfg.min_score = 0.4f;
         cfg.iou_thresh = 0.5f;
 
@@ -760,7 +762,7 @@ struct OcrCliEngine::Impl {
 // ========================================================================
 
 OcrCliEngine::OcrCliEngine( const std::string &exeDir, const std::string &modelDir )
-    : m_exeDir( exeDir ), m_ocrDir( modelDir ) {
+    : m_exeDir( exeDir ), m_modelRoot( modelDir ) {
     scanModels();
 }
 
@@ -798,7 +800,7 @@ bool OcrCliEngine::hasTableEngine() const {
 }
 
 void OcrCliEngine::scanModels() {
-    std::string onnxDir = toNative( m_ocrDir );
+    std::string onnxDir = toNative( m_modelRoot );
 
     // Scan text models
     {
@@ -1087,7 +1089,7 @@ bool OcrCliEngine::ensureLoaded( const std::string &mode,
         m_impl->currentPlateModelId.clear();
     }
     if ( isPlateMode && plateChanged && !plateModelId.empty() ) {
-        m_impl->initPlateInternal( plateModelId, m_plateModels, err );
+        m_impl->initPlateInternal( plateModelId, m_plateModels, param, err );
     }
 
     if ( isPlateMode ) {
@@ -1113,7 +1115,9 @@ bool OcrCliEngine::ensureLoaded( const std::string &mode,
                               m_impl->currentTableAlgo != tableAlgo ||
                               m_impl->currentTableClsModelId != tableClsModelId ||
                               m_impl->currentTableWiredModelId != tableWiredModelId );
-        bool paramChanged = ( param.maxSideLen != m_impl->currentParam.maxSideLen ||
+        bool paramChanged = ( param.deviceType != m_impl->currentParam.deviceType ||
+                              param.deviceId != m_impl->currentParam.deviceId ||
+                              param.maxSideLen != m_impl->currentParam.maxSideLen ||
                               param.limitType != m_impl->currentParam.limitType ||
                               param.boxScoreThresh != m_impl->currentParam.boxScoreThresh ||
                               param.boxThresh != m_impl->currentParam.boxThresh ||
@@ -1157,12 +1161,12 @@ bool OcrCliEngine::ensureLoaded( const std::string &mode,
         }
         if ( layoutChanged ) {
             if ( !layoutId.empty() )
-                m_impl->initLayoutInternal( layoutId, m_layoutModels, err );
+                m_impl->initLayoutInternal( layoutId, m_layoutModels, param, err );
         }
         if ( tableChanged ) {
             if ( !tableId.empty() )
                 m_impl->initTableInternal( tableId, tableAlgo, tableClsModelId, tableWiredModelId,
-                                           m_tableModels, m_tableClsModels, err );
+                                           m_tableModels, m_tableClsModels, param, err );
         }
         return true;
     }
@@ -1194,10 +1198,10 @@ bool OcrCliEngine::ensureLoaded( const std::string &mode,
     m_impl->currentParam = param;
 
     if ( !layoutId.empty() )
-        m_impl->initLayoutInternal( layoutId, m_layoutModels, err );
+        m_impl->initLayoutInternal( layoutId, m_layoutModels, param, err );
     if ( !tableId.empty() )
         m_impl->initTableInternal( tableId, tableAlgo, tableClsModelId, tableWiredModelId,
-                                   m_tableModels, m_tableClsModels, err );
+                                   m_tableModels, m_tableClsModels, param, err );
     return true;
 }
 
@@ -1269,5 +1273,23 @@ bool OcrCliEngine::detect( const std::string &imgPath, const std::string &mode,
     int blockCount = results.count;
     m_impl->loader->free_results( &results );
     LOG_DEBUG << "OCR识别成功 文本块数=" << blockCount;
+    return true;
+}
+
+bool OcrCliEngine::cropImageRegion( const std::string &imgPath,
+                                    int x1, int y1, int x2, int y2,
+                                    const std::string &outPath, std::string &err ) {
+    if ( !m_impl || !m_impl->loader ) {
+        err = "OCR引擎未初始化";
+        return false;
+    }
+    std::lock_guard<std::mutex> lk( m_impl->mutex );
+    int rc = m_impl->loader->crop_image_file( imgPath.c_str(), x1, y1, x2, y2,
+                                              outPath.c_str() );
+    if ( rc != 0 ) {
+        const char *libErr = m_impl->loader->last_error();
+        err = libErr ? std::string( "裁剪图片区域失败: " ) + libErr : "裁剪图片区域失败";
+        return false;
+    }
     return true;
 }

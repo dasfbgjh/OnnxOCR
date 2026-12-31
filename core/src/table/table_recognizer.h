@@ -38,8 +38,8 @@ public:
         TableModelType model_type = TableModelType::SLANET_PLUS;
         std::string cls_model_path;         /* table classifier model path (for UNET_SLANET_PLUS) */
         std::string unet_model_path;        /* UNet model path (for UNET_SLANET_PLUS) */
-        bool   use_gpu = false;
-        int    gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int    device_id = 0;
     };
 
     explicit TableRecognizer(const Config& cfg);

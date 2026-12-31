@@ -32,8 +32,8 @@ class DocLayoutAnalyzer {
 public:
     struct Config {
         std::string model_path;     /* pp_doclayoutv2.onnx path (required) */
-        bool   use_gpu = false;
-        int    gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int    device_id = 0;
         float  conf_thresh = 0.5f;  /* confidence threshold */
         float  iou_thresh = 0.5f;   /* NMS IoU threshold */
     };

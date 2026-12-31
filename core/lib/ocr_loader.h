@@ -238,6 +238,15 @@ public:
         doc_layout_free_results_fn_( results );
     }
 
+    /* ---- 图像裁剪辅助API ---- */
+
+    /* 裁剪图像文件中的指定矩形区域并保存为图片文件。 */
+    int crop_image_file( const char *image_path,
+                         int x1, int y1, int x2, int y2,
+                         const char *out_path ) {
+        return ocr_crop_image_file_fn_( image_path, x1, y1, x2, y2, out_path );
+    }
+
     /* ---- 图像显示辅助API ---- */
 
     /* 在窗口中显示图像并绘制矩形框。 */
@@ -299,6 +308,9 @@ private:
     using DocLayoutYOLORunFileFn = int ( * )( DocLayoutYOLOHandle *, const char *, DocLayoutItemList * );
     using DocLayoutFreeResultsFn = void ( * )( DocLayoutItemList * );
 
+    // ---- 图像裁剪函数指针类型 ----
+    using OcrCropImageFileFn = int ( * )( const char *, int, int, int, int, const char * );
+
     // ---- 图像显示函数指针类型 ----
     using ImageShowRectsFn = int ( * )( const unsigned char *, int, int,
                                         const RectBox *, int, const char *,
@@ -346,6 +358,9 @@ private:
     DocLayoutYOLORunFn doclayout_yolo_run_fn_ = nullptr;
     DocLayoutYOLORunFileFn doclayout_yolo_run_file_fn_ = nullptr;
     DocLayoutFreeResultsFn doc_layout_free_results_fn_ = nullptr;
+
+    // ---- 图像裁剪已解析符号 ----
+    OcrCropImageFileFn ocr_crop_image_file_fn_ = nullptr;
 
     // ---- 图像显示已解析符号 ----
     ImageShowRectsFn image_show_rects_fn_ = nullptr;

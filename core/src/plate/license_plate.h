@@ -39,8 +39,8 @@ public:
     struct Config {
         std::string detect_model_path; /* car_plate_detect.onnx */
         std::string rec_model_path;    /* plate_rec.onnx */
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
         float min_score = 0.4f;  /* confidence threshold */
         float iou_thresh = 0.5f; /* NMS IoU threshold */
     };

@@ -30,14 +30,14 @@ bool loadConfigFromFile( const fs::path &path, OcrCliConfig &cfg, std::string &e
         return false;
     }
 
-    if ( j.contains( "ocrDir" ) && j["ocrDir"].is_string() )
-        cfg.ocrDir = j["ocrDir"].get<std::string>();
-    if ( j.contains( "model" ) && j["model"].is_string() )
-        cfg.model = j["model"].get<std::string>();
+    if ( j.contains( "modelRoot" ) && j["modelRoot"].is_string() )
+        cfg.modelRoot = j["modelRoot"].get<std::string>();
+    if ( j.contains( "textModel" ) && j["textModel"].is_string() )
+        cfg.textModel = j["textModel"].get<std::string>();
     if ( j.contains( "clsModel" ) && j["clsModel"].is_string() )
         cfg.clsModel = j["clsModel"].get<std::string>();
-    if ( j.contains( "layout" ) && j["layout"].is_string() )
-        cfg.layout = j["layout"].get<std::string>();
+    if ( j.contains( "layoutModel" ) && j["layoutModel"].is_string() )
+        cfg.layoutModel = j["layoutModel"].get<std::string>();
     if ( j.contains( "tableAlgo" ) && j["tableAlgo"].is_string() )
         cfg.tableAlgo = j["tableAlgo"].get<std::string>();
     if ( j.contains( "tableModel" ) && j["tableModel"].is_string() )
@@ -52,6 +52,10 @@ bool loadConfigFromFile( const fs::path &path, OcrCliConfig &cfg, std::string &e
         cfg.plateModel = j["plateModel"].get<std::string>();
     if ( j.contains( "mode" ) && j["mode"].is_string() )
         cfg.mode = j["mode"].get<std::string>();
+    if ( j.contains( "device" ) && j["device"].is_string() )
+        cfg.device = j["device"].get<std::string>();
+    if ( j.contains( "deviceId" ) && j["deviceId"].is_number_integer() )
+        cfg.deviceId = j["deviceId"].get<int>();
     if ( j.contains( "maxSideLen" ) && j["maxSideLen"].is_number_integer() )
         cfg.maxSideLen = j["maxSideLen"].get<int>();
     if ( j.contains( "limitType" ) && j["limitType"].is_string() )
@@ -84,10 +88,10 @@ bool loadConfigFromFile( const fs::path &path, OcrCliConfig &cfg, std::string &e
 
 bool saveConfigToFile( const fs::path &path, const OcrCliConfig &cfg, std::string &err ) {
     json j;
-    j["ocrDir"] = cfg.ocrDir;
-    j["model"] = cfg.model;
+    j["modelRoot"] = cfg.modelRoot;
+    j["textModel"] = cfg.textModel;
     j["clsModel"] = cfg.clsModel;
-    j["layout"] = cfg.layout;
+    j["layoutModel"] = cfg.layoutModel;
     j["tableAlgo"] = cfg.tableAlgo;
     j["tableModel"] = cfg.tableModel;
     j["tableWirelessModel"] = cfg.tableWirelessModel;
@@ -95,6 +99,8 @@ bool saveConfigToFile( const fs::path &path, const OcrCliConfig &cfg, std::strin
     j["tableClsModel"] = cfg.tableClsModel;
     j["plateModel"] = cfg.plateModel;
     j["mode"] = cfg.mode;
+    j["device"] = cfg.device;
+    j["deviceId"] = cfg.deviceId;
     j["maxSideLen"] = cfg.maxSideLen;
     j["limitType"] = cfg.limitType;
     j["boxScoreThresh"] = std::round( static_cast<double>( cfg.boxScoreThresh ) * 1000 ) / 1000;

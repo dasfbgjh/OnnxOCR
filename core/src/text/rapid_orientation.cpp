@@ -12,7 +12,7 @@ RapidOrientationClassifier::RapidOrientationClassifier(const Config& cfg)
 
     OCR_LOG_INFO( "cls", "RapidOrientation: batch=%d thresh=%.2f", cfg.batch_num, cfg.cls_thresh );
 
-    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.use_gpu, cfg.gpu_id);
+    session_ = std::make_unique<OnnxSession>(cfg.model_path, cfg.device_type, cfg.device_id);
 
     std::vector<int64_t> warmup_shape = {1, 3, 224, 224};
     std::vector<float> dummy(3 * 224 * 224, 0.0f);

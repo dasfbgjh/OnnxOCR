@@ -28,8 +28,8 @@ public:
     struct Config {
         std::string model_path;
         YOLOv8LayoutModelType model_type = YOLOv8LayoutModelType::YOLOV8_PAPER;
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
         float conf_thresh = 0.5f;
         float iou_thresh = 0.5f;
     };

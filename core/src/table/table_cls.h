@@ -18,8 +18,8 @@ public:
     struct Config {
         std::string model_path;
         TableClsType cls_type = TableClsType::Q_CLS;
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
     };
 
     explicit TableClassifier(const Config& cfg);

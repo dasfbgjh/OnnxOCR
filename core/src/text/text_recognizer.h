@@ -18,8 +18,8 @@ public:
         std::string model_path;
         std::string char_dict_path;
         bool use_space_char = true;
-        bool use_gpu = false;
-        int gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int device_id = 0;
         int rec_batch_num = 6;
         int rec_image_c = 3;
         int rec_image_h = 48;

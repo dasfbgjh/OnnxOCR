@@ -23,21 +23,21 @@ TableRecognizer::TableRecognizer( const Config &cfg )
             TableClassifier::Config cls_cfg;
             cls_cfg.model_path = cfg.cls_model_path;
             cls_cfg.cls_type = TableClsType::Q_CLS;
-            cls_cfg.use_gpu = cfg.use_gpu;
-            cls_cfg.gpu_id = cfg.gpu_id;
+            cls_cfg.device_type = cfg.device_type;
+            cls_cfg.device_id = cfg.device_id;
             classifier_ = std::make_unique<TableClassifier>( cls_cfg );
         }
 
         if ( !cfg.unet_model_path.empty() ) {
             UnetTableRecognizer::Config unet_cfg;
             unet_cfg.model_path = cfg.unet_model_path;
-            unet_cfg.use_gpu = cfg.use_gpu;
-            unet_cfg.gpu_id = cfg.gpu_id;
+            unet_cfg.device_type = cfg.device_type;
+            unet_cfg.device_id = cfg.device_id;
             unet_rec_ = std::make_unique<UnetTableRecognizer>( unet_cfg );
         }
 
         if ( !cfg.model_path.empty() ) {
-            session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.use_gpu, cfg.gpu_id );
+            session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.device_type, cfg.device_id );
             load_characters();
         }
         return;
@@ -46,13 +46,13 @@ TableRecognizer::TableRecognizer( const Config &cfg )
     if ( cfg.model_type == TableModelType::UNET ) {
         UnetTableRecognizer::Config unet_cfg;
         unet_cfg.model_path = cfg.model_path;
-        unet_cfg.use_gpu = cfg.use_gpu;
-        unet_cfg.gpu_id = cfg.gpu_id;
+        unet_cfg.device_type = cfg.device_type;
+        unet_cfg.device_id = cfg.device_id;
         unet_rec_ = std::make_unique<UnetTableRecognizer>( unet_cfg );
         return;
     }
 
-    session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.use_gpu, cfg.gpu_id );
+    session_ = std::make_unique<OnnxSession>( cfg.model_path, cfg.device_type, cfg.device_id );
     load_characters();
 }
 

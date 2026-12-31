@@ -35,8 +35,8 @@ LicensePlateRecognizer::LicensePlateRecognizer(const Config& cfg)
 
     OCR_LOG_INFO( "plate", "LicensePlateRecognizer: min_score=%.2f iou_thresh=%.2f", cfg.min_score, cfg.iou_thresh );
 
-    det_session_ = std::make_unique<OnnxSession>(cfg.detect_model_path, cfg.use_gpu, cfg.gpu_id);
-    rec_session_ = std::make_unique<OnnxSession>(cfg.rec_model_path, cfg.use_gpu, cfg.gpu_id);
+    det_session_ = std::make_unique<OnnxSession>(cfg.detect_model_path, cfg.device_type, cfg.device_id);
+    rec_session_ = std::make_unique<OnnxSession>(cfg.rec_model_path, cfg.device_type, cfg.device_id);
 
     // Warm-up detection model
     try {

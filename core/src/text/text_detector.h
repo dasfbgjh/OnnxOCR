@@ -18,8 +18,8 @@ class TextDetector {
 public:
     struct Config {
         std::string model_path;
-        bool   use_gpu = false;
-        int    gpu_id = 0;
+        DeviceType device_type = DeviceType::CPU;
+        int    device_id = 0;
 
         float  det_limit_side_len = 960.0f;
         std::string det_limit_type = "max";
